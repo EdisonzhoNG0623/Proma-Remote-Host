@@ -30,6 +30,7 @@ function validHello(): Record<string, unknown> {
     instanceId: 'instance-1',
     bootId: 'boot-1',
     platform: { os: 'linux', arch: 'x64', node: '22.22.3' },
+    deployment: { mode: 'production', productionReady: true },
     projectRoot: '/opt/ai/projects',
     runtimes: [{
       runtimeKind: 'codex',

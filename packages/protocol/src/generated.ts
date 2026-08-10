@@ -1,9 +1,9 @@
 // GENERATED from packages/protocol/schema/v1/remote-host.schema.json. DO NOT EDIT.
-// Schema SHA-256: eb0a6baca23c4de1c66f2436b960bc100061dd3f8bd28314747726aa1b7bda78
+// Schema SHA-256: 0221fc075be139fb0abb9aa19b14e46ed6b48416146045d9a81f1684f9045292
 
 export const REMOTE_HOST_PROTOCOL_VERSION = 1 as const
 export const REMOTE_HOST_PROJECTS_ROOT = '/opt/ai/projects' as const
-export const REMOTE_HOST_SCHEMA_SHA256 = 'eb0a6baca23c4de1c66f2436b960bc100061dd3f8bd28314747726aa1b7bda78' as const
+export const REMOTE_HOST_SCHEMA_SHA256 = '0221fc075be139fb0abb9aa19b14e46ed6b48416146045d9a81f1684f9045292' as const
 export const REMOTE_HOST_SCHEMA: Readonly<Record<string, unknown>> = {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://proma.cool/schemas/remote-host/v1/remote-host.schema.json",
@@ -157,6 +157,7 @@ export const REMOTE_HOST_SCHEMA: Readonly<Record<string, unknown>> = {
         "instanceId",
         "bootId",
         "platform",
+        "deployment",
         "projectRoot",
         "runtimes",
         "limits"
@@ -224,6 +225,26 @@ export const REMOTE_HOST_SCHEMA: Readonly<Record<string, unknown>> = {
             "libc": {
               "type": "string",
               "maxLength": 100
+            }
+          }
+        },
+        "deployment": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mode",
+            "productionReady"
+          ],
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "production",
+                "unsafe-dev-same-uid"
+              ]
+            },
+            "productionReady": {
+              "type": "boolean"
             }
           }
         },
@@ -1534,6 +1555,10 @@ export interface RemoteHostHello {
     arch: 'x64' | 'arm64'
     node: string
     libc?: string
+  }
+  deployment: {
+    mode: 'production' | 'unsafe-dev-same-uid'
+    productionReady: boolean
   }
   projectRoot: '/opt/ai/projects'
   /**

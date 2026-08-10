@@ -52,7 +52,7 @@
     "RemoteHostHello": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["protocol", "hostVersion", "protocolSchemaSha256", "minReaderVersion", "instanceId", "bootId", "platform", "projectRoot", "runtimes", "limits"],
+      "required": ["protocol", "hostVersion", "protocolSchemaSha256", "minReaderVersion", "instanceId", "bootId", "platform", "deployment", "projectRoot", "runtimes", "limits"],
       "properties": {
         "protocol": {
           "type": "object",
@@ -74,6 +74,15 @@
             "arch": { "type": "string", "enum": ["x64", "arm64"] },
             "node": { "type": "string", "minLength": 1, "maxLength": 100 },
             "libc": { "type": "string", "maxLength": 100 }
+          }
+        },
+        "deployment": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "productionReady"],
+          "properties": {
+            "mode": { "type": "string", "enum": ["production", "unsafe-dev-same-uid"] },
+            "productionReady": { "type": "boolean" }
           }
         },
         "projectRoot": { "const": "/opt/ai/projects" },

@@ -41,7 +41,7 @@ export interface RuntimeInterruptInput { hostSessionId: string; turnId: string }
 export interface RuntimeInteractionDeliveryInput { hostSessionId: string; turnId: string; runtimeRequestId: string; workerGeneration: number; response: RemoteInteractionResponse }
 export interface RuntimeSnapshotInput { hostSessionId: string }
 export interface RuntimeSnapshot { items: RemoteSnapshotItem[] }
-export interface RuntimeTurnResult { state: 'completed' | 'failed' | 'interrupted'; error?: RemoteHostError }
+export interface RuntimeTurnResult { state: 'completed' | 'failed' | 'interrupted' | 'unknown'; error?: RemoteHostError; runtimeFenced?: boolean }
 
 export type RuntimeEvent =
   | { type: 'assistant.delta' | 'thinking.delta'; payload: { itemId: string; delta: string } }
@@ -64,6 +64,11 @@ export interface RemoteRuntimeAdapter {
   readSnapshot(input: RuntimeSnapshotInput): Promise<RuntimeSnapshot>
   disposeSession(hostSessionId: string): Promise<void>
   forceDisposeSession(hostSessionId: string): Promise<void>
+}
+
+export class RuntimeFencingUnconfirmedError extends Error {
+  readonly fencingUnconfirmed = true
+  constructor(message: string, options?: ErrorOptions) { super(message, options); this.name = 'RuntimeFencingUnconfirmedError' }
 }
 
 export class SessionCoordinatorError extends Error {
@@ -214,6 +219,13 @@ export class SessionCoordinator {
       catch (error) { this.fatalIsolationFailure = true; throw new AggregateError([error], 'Persisted runtime isolation failure could not be fenced') }
     }
     for (const internal of await this.dependencies.store.listAllInternal()) {
+      const recoveryAdapter = this.adapters.get(adapterKey(internal.meta.runtimeKind, internal.meta.adapterMode))
+      if (!recoveryAdapter) { this.fatalIsolationFailure = true; throw new Error('Persisted runtime session requires an available fencing adapter') }
+      try { await recoveryAdapter.forceDisposeSession(internal.meta.hostSessionId) }
+      catch (error) {
+        const isolation = await this.markIsolationFailure(internal.meta.hostSessionId, recoveryAdapter)
+        throw new AggregateError([error, ...(isolation.persistenceError ? [isolation.persistenceError] : [])], 'Persisted runtime session could not be fenced during startup')
+      }
       const context = await this.loadContext(internal)
       const active = context.reducer.activeTurn()
       if (active) {
@@ -276,7 +288,16 @@ export class SessionCoordinator {
     if (input.adapterMode !== expectedMode) throw new SessionCoordinatorError('invalid_request', 400, 'Runtime and adapter mode do not match')
     const adapter = this.adapter(input.runtimeKind, input.adapterMode)
     const hostSessionId = randomUUID()
-    const handle = await adapter.createSession({ hostSessionId, projectId: input.projectId })
+    let handle: RuntimeSessionHandle
+    try { handle = await adapter.createSession({ hostSessionId, projectId: input.projectId }) }
+    catch (error) {
+      if (error instanceof RuntimeFencingUnconfirmedError) {
+        const isolation = await this.markIsolationFailure(hostSessionId, adapter)
+        this.unfencedRuntimes.add({ hostSessionId, adapter, isolationFailureId: isolation.isolationFailureId })
+        throw new AggregateError([error, ...(isolation.persistenceError ? [isolation.persistenceError] : [])], 'Runtime session creation had an unconfirmed fencing outcome')
+      }
+      throw error
+    }
     if (!handle.nativeSessionRef || handle.nativeSessionRef.length > 16_384 || !Number.isSafeInteger(handle.workerGeneration) || handle.workerGeneration < 0) {
       try { await this.disposeWithFence(adapter, hostSessionId) }
       catch (cleanupError) {
@@ -404,6 +425,16 @@ export class SessionCoordinator {
       context.runtime = { hostSessionId: context.record.hostSessionId, adapter, lock, handle: resumedHandle }
       return context.runtime
     } catch (error) {
+      if (error instanceof RuntimeFencingUnconfirmedError) {
+        const isolation = await this.markIsolationFailure(context.record.hostSessionId, adapter)
+        context.commitFailed = true
+        context.runtime = {
+          hostSessionId: context.record.hostSessionId, adapter, lock,
+          handle: { nativeSessionRef: internal.runtime.nativeSessionRef, workerGeneration: internal.runtime.workerGeneration },
+          isolationFailureId: isolation.isolationFailureId,
+        }
+        throw new AggregateError([error, ...(isolation.persistenceError ? [isolation.persistenceError] : [])], 'Runtime session resume had an unconfirmed fencing outcome')
+      }
       if (resumedHandle) {
         try { await this.disposeWithFence(adapter, context.record.hostSessionId) }
         catch (cleanupError) {
@@ -421,6 +452,7 @@ export class SessionCoordinator {
   private async dispatch(context: SessionContext, request: RemoteTurnRequest, pinned: PinnedAttachment[]): Promise<void> {
     const turn = context.reducer.turnByClientId(request.clientTurnId)
     if (!turn || turn.state !== 'accepted') return
+    if (this.closing) { await this.finishTurn(context, turn, { state: 'failed', error: { code: 'server_stopping', message: 'Server stopped before runtime dispatch', retryable: true } }); return }
     let runtime: RuntimeBinding
     try { runtime = await this.ensureRuntime(context) }
     catch (error) { await this.finishTurn(context, turn, { state: 'failed', error: errorPayload(error, 'dispatch_setup_failed') }); return }
@@ -437,17 +469,41 @@ export class SessionCoordinator {
       eventTail = eventTail.then(() => context.queue.run(() => this.handleRuntimeEvent(context, turn.turnId, event))).catch((error) => { eventFailure = error }).finally(() => { queuedEvents -= 1 })
     }
     let result: RuntimeTurnResult
+    if (this.closing) { await this.finishTurn(context, turn, { state: 'failed', error: { code: 'server_stopping', message: 'Server stopped before runtime dispatch', retryable: true } }); return }
     try {
-      const resultPromise = runtime.adapter.submitTurn({ hostSessionId: context.record.hostSessionId, turnId: turn.turnId, text: request.text, attachments: pinned }, emit)
+      const resultPromise = runtime.adapter.submitTurn({ hostSessionId: context.record.hostSessionId, turnId: turn.turnId, text: request.text, attachments: pinned }, emit).then(
+        (value) => ({ ok: true as const, value }),
+        (error: unknown) => ({ ok: false as const, error }),
+      )
       await context.queue.run(async () => {
         await this.append(context, { schemaVersion: 1, minReaderVersion: '0.1.0', type: 'turn.state', turnId: turn.turnId, clientTurnId: turn.clientTurnId, requestDigest: turn.requestDigest, state: 'started', recordedAt: now() })
         this.dependencies.events.publish(context.record.hostSessionId, { turnId: turn.turnId, type: 'turn.started', payload: context.reducer.turnByClientId(turn.clientTurnId)! })
       })
-      result = await resultPromise
+      const settled = await resultPromise
+      if (!settled.ok) throw settled.error
+      result = settled.value
       await eventTail
       if (eventFailure) throw eventFailure
-    } catch (error) { result = { state: 'failed', error: errorPayload(error) } }
+    } catch (error) {
+      result = { state: 'unknown', error: { code: 'turn_outcome_unknown', message: 'Runtime turn outcome is unknown', retryable: false } }
+    }
+    if (result.state === 'unknown' && !result.runtimeFenced) {
+      try {
+        await this.disposeWithFence(runtime.adapter, context.record.hostSessionId)
+        result.runtimeFenced = true
+      } catch {
+        context.commitFailed = true
+        if (!runtime.isolationFailureId) {
+          const isolation = await this.markIsolationFailure(context.record.hostSessionId, runtime.adapter)
+          runtime.isolationFailureId = isolation.isolationFailureId
+        }
+      }
+    }
     await this.finishTurn(context, turn, result)
+    if (result.state === 'unknown' && result.runtimeFenced && context.runtime === runtime) {
+      await runtime.lock.release()
+      context.runtime = undefined
+    }
   }
 
   private async handleRuntimeEvent(context: SessionContext, turnId: string, event: RuntimeEvent): Promise<void> {
@@ -485,13 +541,13 @@ export class SessionCoordinator {
       const record: TurnStateWalRecord = { schemaVersion: 1, minReaderVersion: '0.1.0', type: 'turn.state', turnId: turn.turnId, clientTurnId: turn.clientTurnId, requestDigest: turn.requestDigest, state, ...(safeError ? { error: safeError } : {}), recordedAt: now() }
       await this.append(context, record)
       const status = context.reducer.turnByClientId(turn.clientTurnId)!
-      if (state === 'failed') this.dependencies.events.publish(context.record.hostSessionId, { turnId: turn.turnId, type: 'turn.failed', payload: safeError ?? errorPayload(undefined) })
+      if (state === 'failed' || state === 'unknown') this.dependencies.events.publish(context.record.hostSessionId, { turnId: turn.turnId, type: 'turn.failed', payload: safeError ?? (state === 'unknown' ? { code: 'turn_outcome_unknown', message: 'Runtime turn outcome is unknown', retryable: false } : errorPayload(undefined)) })
       else this.dependencies.events.publish(context.record.hostSessionId, { turnId: turn.turnId, type: state === 'completed' ? 'turn.completed' : 'turn.interrupted', payload: status })
       try {
         await this.persistSnapshot(context)
         await this.dependencies.store.updateState(context.record.hostSessionId, state === 'completed' ? 'idle' : 'unknown')
         context.record.state = state === 'completed' ? 'idle' : 'unknown'
-        await this.dependencies.blobs.releaseTurn(context.record.hostSessionId, turn.turnId)
+        if (state !== 'unknown' || result.runtimeFenced) await this.dependencies.blobs.releaseTurn(context.record.hostSessionId, turn.turnId)
       } catch {
         context.commitFailed = true
         await this.dependencies.store.updateState(context.record.hostSessionId, 'unknown').catch(() => undefined)
@@ -582,7 +638,8 @@ export class SessionCoordinator {
       const binding = context.runtime
       if (!binding) continue
       try {
-        await this.disposeWithFence(binding.adapter, context.record.hostSessionId)
+        if (binding.isolationFailureId) await binding.adapter.forceDisposeSession(context.record.hostSessionId)
+        else await this.disposeWithFence(binding.adapter, context.record.hostSessionId)
         if (binding.isolationFailureId) await this.isolation.resolve(binding.isolationFailureId)
         await binding.lock.release()
         if (context.runtime === binding) context.runtime = undefined
@@ -598,7 +655,8 @@ export class SessionCoordinator {
     }
     for (const binding of [...this.orphanedBindings]) {
       try {
-        await this.disposeWithFence(binding.adapter, binding.hostSessionId)
+        if (binding.isolationFailureId) await binding.adapter.forceDisposeSession(binding.hostSessionId)
+        else await this.disposeWithFence(binding.adapter, binding.hostSessionId)
         if (binding.isolationFailureId) await this.isolation.resolve(binding.isolationFailureId)
         await binding.lock.release()
         this.orphanedBindings.delete(binding)
@@ -613,7 +671,8 @@ export class SessionCoordinator {
     }
     for (const runtime of [...this.unfencedRuntimes]) {
       try {
-        await this.disposeWithFence(runtime.adapter, runtime.hostSessionId)
+        if (runtime.isolationFailureId) await runtime.adapter.forceDisposeSession(runtime.hostSessionId)
+        else await this.disposeWithFence(runtime.adapter, runtime.hostSessionId)
         if (runtime.isolationFailureId) await this.isolation.resolve(runtime.isolationFailureId)
         this.unfencedRuntimes.delete(runtime)
       } catch (error) {

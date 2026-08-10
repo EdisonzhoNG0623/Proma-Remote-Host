@@ -1,6 +1,6 @@
 {
   "name": "@proma/remote-host",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -16,6 +16,9 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@earendil-works/pi-agent-core": "0.82.1",
+    "@earendil-works/pi-ai": "0.82.1",
+    "@earendil-works/pi-coding-agent": "0.82.1",
     "@proma/remote-host-protocol": "workspace:*",
     "chokidar": "4.0.3",
     "ws": "8.19.0"

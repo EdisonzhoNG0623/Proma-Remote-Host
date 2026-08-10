@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { BlobStore } from '../attachments/blob-store.js'
 import { SessionEventHub } from '../events/event-hub.js'
-import { SessionCoordinator, SessionCoordinatorError, computeTurnRequestDigest, type RemoteRuntimeAdapter, type RuntimeEvent } from './session-coordinator.js'
+import { RuntimeFencingUnconfirmedError, SessionCoordinator, SessionCoordinatorError, computeTurnRequestDigest, type RemoteRuntimeAdapter, type RuntimeEvent } from './session-coordinator.js'
 import { RuntimeIsolationStore } from './runtime-isolation-store.js'
 import { SessionLockManager } from './session-lock.js'
 import { SessionStore, type TurnPreparedWalRecord, type TurnStateWalRecord } from './session-store.js'
@@ -17,22 +17,27 @@ class FakeAdapter implements RemoteRuntimeAdapter {
   disposeCalls = 0
   failDispose = false
   failForceDispose = false
+  failSubmit = false
+  failCreateUnfenced = false
+  forceDisposeCalls = 0
   emitInteraction = false
   finishOnInterrupt = false
   private interrupted = false
+  private finished = false
   interactionDeliveries: Array<{ runtimeRequestId: string }> = []
   lastAttachments: Array<{ path: string }> = []
   probe = async () => ({ runtimeKind: this.kind, adapterMode: this.adapterMode, version: 'test', digest: 'a'.repeat(64), available: true, features: { history: true, streaming: true, approvals: true, questions: true, interrupt: true, imageInput: true, fileInput: true } })
   private release: (() => void) | undefined
   constructor(private readonly nativeSessionRef = 'native-private-a') {}
-  createSession = async () => ({ nativeSessionRef: this.nativeSessionRef, workerGeneration: 1 })
+  createSession = async () => { if (this.failCreateUnfenced) throw new RuntimeFencingUnconfirmedError('unfenced create'); return { nativeSessionRef: this.nativeSessionRef, workerGeneration: 1 } }
   resumeSession = async () => ({ nativeSessionRef: this.nativeSessionRef, workerGeneration: 2 })
   submitTurn = async (input: { attachments: Array<{ path: string }> }, emit: (event: RuntimeEvent) => void) => {
     this.submitCalls += 1
     this.lastAttachments = input.attachments
+    if (this.failSubmit) throw new Error('turn transport lost')
     emit({ type: 'assistant.delta', payload: { itemId: 'assistant-a', delta: 'par' } })
     if (this.emitInteraction) emit({ type: 'interaction.requested', payload: { runtimeRequestId: 'native-request-private', workerGeneration: 1, kind: 'permission', prompt: 'Allow?', options: [] } })
-    if (!this.interrupted) await new Promise<void>((resolve) => { this.release = resolve })
+    if (!this.interrupted && !this.finished) await new Promise<void>((resolve) => { this.release = resolve })
     emit({ type: 'assistant.completed', payload: { itemId: 'assistant-a', text: 'final' } })
     return { state: 'completed' as const }
   }
@@ -40,8 +45,8 @@ class FakeAdapter implements RemoteRuntimeAdapter {
   respondInteraction = async (input: { runtimeRequestId: string }) => { this.interactionDeliveries.push(input) }
   readSnapshot = async () => ({ items: [] })
   disposeSession = async () => { this.disposeCalls += 1; if (this.failDispose) throw new Error('dispose failed') }
-  forceDisposeSession = async () => { if (this.failForceDispose) throw new Error('force dispose failed') }
-  finish() { this.release?.() }
+  forceDisposeSession = async () => { this.forceDisposeCalls += 1; if (this.failForceDispose) throw new Error('force dispose failed') }
+  finish() { this.finished = true; this.release?.() }
 }
 
 async function fixture(adapter = new FakeAdapter()) {
@@ -58,7 +63,7 @@ async function fixture(adapter = new FakeAdapter()) {
 }
 
 async function waitForState(coordinator: SessionCoordinator, sessionId: string, clientTurnId: string, state: string) {
-  for (let attempt = 0; attempt < 100; attempt += 1) {
+  for (let attempt = 0; attempt < 500; attempt += 1) {
     const turn = await coordinator.turnByClientId('token-a', sessionId, clientTurnId)
     if (turn?.state === state) return turn
     await new Promise((resolve) => setTimeout(resolve, 5))
@@ -78,6 +83,24 @@ describe('adapter-neutral session coordinator', () => {
     adapter.finish()
     await waitForState(coordinator, session.hostSessionId, 'client-a', 'completed')
     expect(adapter.submitCalls).toBe(1)
+    await coordinator.close()
+  })
+
+  test('fences a transport-lost runtime, records the turn unknown, and resumes only on a later explicit turn', async () => {
+    const adapter = new FakeAdapter('native-transport-loss')
+    adapter.failSubmit = true
+    const { coordinator } = await fixture(adapter)
+    const session = await coordinator.createSession('token-a', { projectId: 'prj_alpha', runtimeKind: 'pi', adapterMode: 'pi-sdk' })
+    const first = { clientTurnId: 'client-unknown', text: 'might run', attachments: [] as [], requestDigest: computeTurnRequestDigest('might run', []) }
+    await coordinator.submitTurn('token-a', session.hostSessionId, first)
+    expect((await waitForState(coordinator, session.hostSessionId, first.clientTurnId, 'unknown')).state).toBe('unknown')
+    expect(adapter.disposeCalls).toBe(1)
+    adapter.failSubmit = false
+    const second = { clientTurnId: 'client-after-unknown', text: 'new explicit turn', attachments: [] as [], requestDigest: computeTurnRequestDigest('new explicit turn', []) }
+    await coordinator.submitTurn('token-a', session.hostSessionId, second)
+    await waitForState(coordinator, session.hostSessionId, second.clientTurnId, 'started')
+    adapter.finish()
+    await waitForState(coordinator, session.hostSessionId, second.clientTurnId, 'completed')
     await coordinator.close()
   })
 
@@ -161,6 +184,32 @@ describe('adapter-neutral session coordinator', () => {
     await coordinator.close()
   })
 
+  test('retains pinned attachments when startup cannot confirm runtime fencing', async () => {
+    const root = await mkdtemp(resolve(tmpdir(), 'proma-startup-pins-'))
+    const store = new SessionStore(root)
+    const session = await store.create({ ownerPrincipalId: 'token-a', projectId: 'prj_alpha', runtimeKind: 'pi', adapterMode: 'pi-sdk', nativeSessionRef: 'native-startup-pins', workerGeneration: 1 })
+    const blobs = new BlobStore(root, store)
+    const bytes = Buffer.from('pinned')
+    const sha256 = createHash('sha256').update(bytes).digest('hex')
+    const uploaded = await blobs.upload({ principalId: 'token-a', sessionId: session.hostSessionId, name: 'pinned.txt', mimeType: 'text/plain', bytes, sha256 })
+    const descriptor = { blobId: uploaded.blobId, kind: 'file' as const, name: uploaded.name, mimeType: uploaded.mimeType, size: uploaded.size, sha256: uploaded.sha256 }
+    const turnId = 'turn_startup_pins'
+    await blobs.pinTurn({ principalId: 'token-a', sessionId: session.hostSessionId, turnId, attachments: [descriptor] })
+    const digest = computeTurnRequestDigest('pending', [descriptor])
+    await store.append(session.hostSessionId, { schemaVersion: 1, minReaderVersion: '0.1.0', type: 'turn.prepared', turnId, clientTurnId: 'client_startup_pins', requestDigest: digest, text: 'pending', attachments: [descriptor], recordedAt: new Date().toISOString() })
+    for (const state of ['accepted', 'dispatching', 'started'] as const) await store.append(session.hostSessionId, { schemaVersion: 1, minReaderVersion: '0.1.0', type: 'turn.state', turnId, clientTurnId: 'client_startup_pins', requestDigest: digest, state, recordedAt: new Date().toISOString() })
+    const adapter = new FakeAdapter('native-startup-pins')
+    adapter.failForceDispose = true
+    const failed = new SessionCoordinator({ store, blobs, events: new SessionEventHub({ bootId: 'boot-pins-a', secret: Buffer.alloc(32, 7) }), locks: new SessionLockManager(resolve(root, 'locks-a')), adapters: [adapter], projectExists: async () => true })
+    await expect(failed.initialize()).rejects.toThrow('could not be fenced')
+    expect((await readdir(blobs.paths(session.hostSessionId).pins)).some((name) => name.endsWith('.pin'))).toBe(true)
+    adapter.failForceDispose = false
+    const recovered = new SessionCoordinator({ store, blobs, events: new SessionEventHub({ bootId: 'boot-pins-b', secret: Buffer.alloc(32, 8) }), locks: new SessionLockManager(resolve(root, 'locks-b')), adapters: [adapter], projectExists: async () => true })
+    await recovered.initialize()
+    expect((await readdir(blobs.paths(session.hostSessionId).pins)).filter((name) => name.endsWith('.pin'))).toEqual([])
+    await recovered.close()
+  })
+
   test('recovers every nonterminal durable turn as unknown without calling an adapter', async () => {
     const adapter = new FakeAdapter('native-recovery')
     const { root, store, coordinator } = await fixture(adapter)
@@ -189,7 +238,7 @@ describe('adapter-neutral session coordinator', () => {
   test('freezes new mutations and drains an in-flight accepted submit before shutdown disposal', async () => {
     const adapter = new FakeAdapter('native-shutdown')
     adapter.finishOnInterrupt = true
-    const { coordinator } = await fixture(adapter)
+    const { coordinator, root } = await fixture(adapter)
     const session = await coordinator.createSession('token-a', { projectId: 'prj_alpha', runtimeKind: 'pi', adapterMode: 'pi-sdk' })
     const request = { clientTurnId: 'client-shutdown', text: 'hello', attachments: [] as [], requestDigest: computeTurnRequestDigest('hello', []) }
     const submitting = coordinator.submitTurn('token-a', session.hostSessionId, request)
@@ -197,7 +246,21 @@ describe('adapter-neutral session coordinator', () => {
     await expect(coordinator.submitTurn('token-a', session.hostSessionId, { ...request, clientTurnId: 'late' })).rejects.toMatchObject({ code: 'server_stopping' })
     expect((await submitting).state).toBe('accepted')
     await closing
+    expect(adapter.submitCalls).toBe(0)
     expect(adapter.disposeCalls).toBe(1)
+    expect((await new SessionStore(root).readWal(session.hostSessionId)).some((record) => record.type === 'turn.state' && record.state === 'failed')).toBe(true)
+  })
+
+  test('durably latches global isolation when create fails before returning a handle with fencing unconfirmed', async () => {
+    const adapter = new FakeAdapter('native-unconfirmed-create')
+    adapter.failCreateUnfenced = true
+    const { coordinator, root } = await fixture(adapter)
+    await expect(coordinator.createSession('token-a', { projectId: 'prj_alpha', runtimeKind: 'pi', adapterMode: 'pi-sdk' })).rejects.toThrow('unconfirmed fencing')
+    expect((await readdir(resolve(root, 'runtime-isolation-failures'))).filter((name) => name.endsWith('.json'))).toHaveLength(1)
+    adapter.failCreateUnfenced = false
+    await expect(coordinator.createSession('token-a', { projectId: 'prj_alpha', runtimeKind: 'pi', adapterMode: 'pi-sdk' })).rejects.toMatchObject({ code: 'runtime_isolation_failed' })
+    await coordinator.close()
+    expect(adapter.forceDisposeCalls).toBe(1)
   })
 
   test('fails startup closed on a persisted unfenced runtime until an adapter confirms force fencing', async () => {

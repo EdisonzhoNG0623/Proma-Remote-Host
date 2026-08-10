@@ -18,6 +18,8 @@ function hello(overrides: Partial<ExecutorHello> = {}): ExecutorHello {
 describe('executor contract', () => {
   test('allows only adapter RPC methods and rejects control-plane admin/file methods', () => {
     expect(decodeExecutorMessage({ type: 'executor.request', requestId: 'r1', method: 'runtime.probe', payload: {} })).toMatchObject({ method: 'runtime.probe' })
+    expect(decodeExecutorMessage({ type: 'executor.request', requestId: 'r4', method: 'interaction.respond', payload: {} })).toMatchObject({ method: 'interaction.respond' })
+    expect(decodeExecutorMessage({ type: 'executor.request', requestId: 'r5', method: 'session.forceDispose', payload: {} })).toMatchObject({ method: 'session.forceDispose' })
     expect(() => decodeExecutorMessage({ type: 'executor.request', requestId: 'r2', method: 'admin.pair', payload: {} })).toThrow()
     expect(() => decodeExecutorMessage({ type: 'executor.request', requestId: 'r3', method: 'fs.readFile', payload: {} })).toThrow()
   })
@@ -63,6 +65,61 @@ describe('executor contract', () => {
       })
       expect(client.workerGeneration).toBe(7)
       expect(await client.request('runtime.probe', {})).toEqual({ method: 'runtime.probe', available: false })
+      client.close()
+    } finally {
+      await server.close()
+    }
+  })
+
+  test('keeps a connection usable for explicit fencing after a timed-out request responds late', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'proma-executor-timeout-'))
+    directories.push(directory)
+    const socketPath = process.platform === 'win32' ? `\\\\.\\pipe\\proma-executor-${randomUUID()}` : join(directory, 'executor.sock')
+    const credentials = async () => ({ uid: 1001 })
+    const server = await startExecutorServer({
+      socketPath, runtimeKind: 'pi', workerGeneration: 7, executorUid: 1001, expectedControlUid: 1001,
+      unsafeDevSameUid: true, maxJsonLineBytes: 64 * 1024, peerCredentialProvider: credentials,
+      handleRequest: async (request) => {
+        if (request.method === 'session.create') await new Promise((resolve) => setTimeout(resolve, 25))
+        return { method: request.method }
+      },
+    })
+    try {
+      const client = await connectExecutor({ socketPath, runtimeKind: 'pi', controlUid: 1001, unsafeDevSameUid: true, maxJsonLineBytes: 64 * 1024, handshakeTimeoutMs: 5_000, peerCredentialProvider: credentials })
+      await expect(client.request('session.create', {}, 5)).rejects.toThrow('timeout')
+      await new Promise((resolve) => setTimeout(resolve, 35))
+      expect(await client.request('session.forceDispose', {}, 1_000)).toEqual({ method: 'session.forceDispose' })
+      client.close()
+    } finally { await server.close() }
+  })
+
+  test('routes bounded ordered events only to the matching long-lived turn', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'proma-executor-stream-'))
+    directories.push(directory)
+    const socketPath = process.platform === 'win32' ? `\\\\.\\pipe\\proma-executor-${randomUUID()}` : join(directory, 'executor.sock')
+    const credentials = async () => ({ uid: 1001 })
+    const server = await startExecutorServer({
+      socketPath, runtimeKind: 'pi', workerGeneration: 7, executorUid: 1001, expectedControlUid: 1001,
+      unsafeDevSameUid: true, maxJsonLineBytes: 64 * 1024, peerCredentialProvider: credentials,
+      handleRequest: async (request, emit) => {
+        if (request.method === 'turn.submit') {
+          emit({ hostSessionId: 'session_1', turnId: 'turn_1', workerGeneration: 11, event: { type: 'assistant.delta', payload: { text: 'a' } } })
+          emit({ hostSessionId: 'session_1', turnId: 'turn_1', workerGeneration: 11, event: { type: 'assistant.completed', payload: { text: 'a' } } })
+        }
+        return { status: 'completed' }
+      },
+    })
+    try {
+      const client = await connectExecutor({
+        socketPath, runtimeKind: 'pi', controlUid: 1001, unsafeDevSameUid: true,
+        maxJsonLineBytes: 64 * 1024, handshakeTimeoutMs: 5_000, peerCredentialProvider: credentials,
+      })
+      const events: string[] = []
+      const result = await client.request('turn.submit', { hostSessionId: 'session_1', turnId: 'turn_1', workerGeneration: 11 }, {
+        onEvent: (event) => events.push(String(event.event.type)),
+      })
+      expect(result).toEqual({ status: 'completed' })
+      expect(events).toEqual(['assistant.delta', 'assistant.completed'])
       client.close()
     } finally {
       await server.close()

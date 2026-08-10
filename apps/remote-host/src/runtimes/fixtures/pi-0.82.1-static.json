@@ -9,8 +9,16 @@
     "@earendil-works/pi-coding-agent": "0.82.1"
   },
   "patches": {
-    "pi-ai-sha256": "528b585d165962caeefa3d4af30c638b896f1f189c10ab6efed5e9d10279b5d3",
-    "pi-coding-agent-sha256": "45ca682e4a0444abed6e94bd83e1c1a198165e7482802a8c67aaa7ff45572b38"
+    "digestEncoding": "utf8-lf-canonical",
+    "pi-ai-sha256": "1783a4a05d4a52031765ef5a06737072970211ead01e0b28f47b252df16761a5",
+    "pi-coding-agent-sha256": "3becd3b80512f427f5a8bebc20436ef9baca3699c5ca41c290e2d8c684d0ac6a"
+  },
+  "patchedArtifactSha256": {
+    "pi-ai/dist/utils/retry.js": "d833f3976d51fcced6a34f16fc1fcb13c826b244414d44f3dae2c46d4cf72ec5",
+    "pi-coding-agent/dist/core/agent-session.js": "e2d9455c0148bd728f06965322ac505073533d804ada51a77919da5d92ac3e18",
+    "pi-coding-agent/dist/core/agent-session.d.ts": "9eb75fc4b39f276efb3310fe3cac0e9d30aea1b35a9f57e8d05fde136a5a927a",
+    "pi-coding-agent/dist/core/settings-manager.js": "323c6cacb474afc01b2eb63f6ebb62b6f7322cafc404326dda1350b0387cac96",
+    "pi-coding-agent/dist/core/settings-manager.d.ts": "79943abe8a5f91ef37d9e2787f337120b6c2606658e46c0f804ec9eefb68d99b"
   },
   "verifiedSurfaceMarkers": [
     "abortRetry",
@@ -21,7 +29,9 @@
     "tool_execution_end"
   ],
   "capabilityConstraints": {
-    "approvals": false,
-    "reason": "permission_broker_not_implemented"
+    "approvalsWhenBrokerEnabled": true,
+    "approvalsWhenBrokerDisabled": false,
+    "questions": false,
+    "modelCallRequiredForFixture": false
   }
 }

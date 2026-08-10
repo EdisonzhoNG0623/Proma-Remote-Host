@@ -10,6 +10,8 @@ chmod 640 "$ROOT/alpha/src/note.txt"
 
 "$HELPER" read "$ROOT" alpha src/note.txt 5242880 > "$TMP/read.bin"
 [ "$(tail -c +5 "$TMP/read.bin")" = hello ]
+if "$HELPER" read "$ROOT" alpha missing.txt 1024 > /dev/null 2> "$TMP/missing.err"; then exit 1; fi
+grep -q '^PROMA_ERROR not_found ' "$TMP/missing.err"
 SNAPSHOT_BEFORE=$("$HELPER" snapshot "$ROOT" alpha 1000)
 printf 'hello-again' > "$ROOT/alpha/src/note.txt"
 SNAPSHOT_AFTER=$("$HELPER" snapshot "$ROOT" alpha 1000)

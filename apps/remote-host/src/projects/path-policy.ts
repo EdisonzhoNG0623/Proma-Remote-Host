@@ -4,6 +4,7 @@ export type ProjectErrorCode =
   | 'invalid_project_name'
   | 'invalid_path'
   | 'project_not_found'
+  | 'not_found'
   | 'project_exists'
   | 'project_limit'
   | 'unsafe_path'

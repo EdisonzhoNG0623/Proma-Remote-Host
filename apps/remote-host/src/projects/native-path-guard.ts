@@ -51,6 +51,7 @@ function helperError(stderr: Buffer, exitCode: number): ProjectServiceError {
   if (code === 'hash_conflict') return new ProjectServiceError('hash_conflict', 409, match?.[2] ?? 'File changed')
   if (code === 'file_too_large') return new ProjectServiceError('file_too_large', 413, match?.[2] ?? 'File too large')
   if (code === 'project_exists') return new ProjectServiceError('project_exists', 409, match?.[2] ?? 'Project exists')
+  if (code === 'not_found') return new ProjectServiceError('not_found', 404, match?.[2] ?? 'File not found')
   if (code === 'tree_too_large') return new ProjectServiceError('tree_too_large', 413, match?.[2] ?? 'Tree too large')
   if (code === 'not_regular_file') return new ProjectServiceError('not_regular_file', 400, match?.[2] ?? 'Not a regular file')
   return new ProjectServiceError('unsafe_path', 400, message || `Native path guard failed (${exitCode})`)

@@ -59,6 +59,7 @@ describe('Remote Host v1 contract', () => {
     expect(hello.protocol.max).toBe(1)
     expect('futureField' in hello).toBe(false)
     expect(() => decodeRemoteHostHello({ ...validHello(), projectRoot: '/' })).toThrow()
+    expect(() => decodeRemoteHostHello({ ...validHello(), deployment: { mode: 'unsafe-dev-same-uid', productionReady: true } })).toThrow()
     const missing = validHello()
     delete missing.bootId
     expect(() => decodeRemoteHostHello(missing)).toThrow()

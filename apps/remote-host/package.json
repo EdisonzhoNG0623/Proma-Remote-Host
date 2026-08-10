@@ -1,17 +1,29 @@
 {
   "name": "@proma/remote-host",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
+  "bin": {
+    "proma-remote-host": "./dist/index.mjs"
+  },
   "engines": {
     "node": ">=22.19.0"
   },
   "scripts": {
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --packages=external --alias:@proma/remote-host-protocol=../../packages/protocol/src/index.ts --outfile=dist/index.mjs",
     "test": "bun test src",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@proma/remote-host-protocol": "workspace:*"
+    "@proma/remote-host-protocol": "workspace:*",
+    "chokidar": "4.0.3",
+    "ws": "8.19.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.0",
+    "@types/ws": "8.18.1",
+    "esbuild": "0.25.8",
+    "typescript": "5.9.2"
   }
 }

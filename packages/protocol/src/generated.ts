@@ -1,9 +1,9 @@
 // GENERATED from packages/protocol/schema/v1/remote-host.schema.json. DO NOT EDIT.
-// Schema SHA-256: 0221fc075be139fb0abb9aa19b14e46ed6b48416146045d9a81f1684f9045292
+// Schema SHA-256: 76c407b222a59e6eaecce4a95ae7f8c766944d39e335f4b0adeb07a6c84f8c45
 
 export const REMOTE_HOST_PROTOCOL_VERSION = 1 as const
 export const REMOTE_HOST_PROJECTS_ROOT = '/opt/ai/projects' as const
-export const REMOTE_HOST_SCHEMA_SHA256 = '0221fc075be139fb0abb9aa19b14e46ed6b48416146045d9a81f1684f9045292' as const
+export const REMOTE_HOST_SCHEMA_SHA256 = '76c407b222a59e6eaecce4a95ae7f8c766944d39e335f4b0adeb07a6c84f8c45' as const
 export const REMOTE_HOST_SCHEMA: Readonly<Record<string, unknown>> = {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://proma.cool/schemas/remote-host/v1/remote-host.schema.json",
@@ -229,24 +229,40 @@ export const REMOTE_HOST_SCHEMA: Readonly<Record<string, unknown>> = {
           }
         },
         "deployment": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "mode",
-            "productionReady"
-          ],
-          "properties": {
-            "mode": {
-              "type": "string",
-              "enum": [
-                "production",
-                "unsafe-dev-same-uid"
-              ]
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "mode",
+                "productionReady"
+              ],
+              "properties": {
+                "mode": {
+                  "const": "production"
+                },
+                "productionReady": {
+                  "type": "boolean"
+                }
+              }
             },
-            "productionReady": {
-              "type": "boolean"
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "mode",
+                "productionReady"
+              ],
+              "properties": {
+                "mode": {
+                  "const": "unsafe-dev-same-uid"
+                },
+                "productionReady": {
+                  "const": false
+                }
+              }
             }
-          }
+          ]
         },
         "projectRoot": {
           "const": "/opt/ai/projects"
@@ -1556,10 +1572,15 @@ export interface RemoteHostHello {
     node: string
     libc?: string
   }
-  deployment: {
-    mode: 'production' | 'unsafe-dev-same-uid'
-    productionReady: boolean
-  }
+  deployment:
+    | {
+        mode: 'production'
+        productionReady: boolean
+      }
+    | {
+        mode: 'unsafe-dev-same-uid'
+        productionReady: false
+      }
   projectRoot: '/opt/ai/projects'
   /**
    * @maxItems 3

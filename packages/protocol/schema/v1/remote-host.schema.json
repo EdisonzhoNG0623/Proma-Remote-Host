@@ -77,13 +77,26 @@
           }
         },
         "deployment": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["mode", "productionReady"],
-          "properties": {
-            "mode": { "type": "string", "enum": ["production", "unsafe-dev-same-uid"] },
-            "productionReady": { "type": "boolean" }
-          }
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["mode", "productionReady"],
+              "properties": {
+                "mode": { "const": "production" },
+                "productionReady": { "type": "boolean" }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["mode", "productionReady"],
+              "properties": {
+                "mode": { "const": "unsafe-dev-same-uid" },
+                "productionReady": { "const": false }
+              }
+            }
+          ]
         },
         "projectRoot": { "const": "/opt/ai/projects" },
         "runtimes": { "type": "array", "items": { "$ref": "#/$defs/RemoteRuntimeCapability" }, "maxItems": 3 },

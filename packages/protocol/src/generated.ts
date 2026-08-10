@@ -1,9 +1,9 @@
 // GENERATED from packages/protocol/schema/v1/remote-host.schema.json. DO NOT EDIT.
-// Schema SHA-256: 76c407b222a59e6eaecce4a95ae7f8c766944d39e335f4b0adeb07a6c84f8c45
+// Schema SHA-256: 49ba9af7cc5bf61d88b367209b5595e12bcf0cd534de3c40a93156190fe0b523
 
 export const REMOTE_HOST_PROTOCOL_VERSION = 1 as const
 export const REMOTE_HOST_PROJECTS_ROOT = '/opt/ai/projects' as const
-export const REMOTE_HOST_SCHEMA_SHA256 = '76c407b222a59e6eaecce4a95ae7f8c766944d39e335f4b0adeb07a6c84f8c45' as const
+export const REMOTE_HOST_SCHEMA_SHA256 = '49ba9af7cc5bf61d88b367209b5595e12bcf0cd534de3c40a93156190fe0b523' as const
 export const REMOTE_HOST_SCHEMA: Readonly<Record<string, unknown>> = {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://proma.cool/schemas/remote-host/v1/remote-host.schema.json",
@@ -36,6 +36,39 @@ export const REMOTE_HOST_SCHEMA: Readonly<Record<string, unknown>> = {
     },
     {
       "$ref": "#/$defs/RemoteInteractionResponse"
+    },
+    {
+      "$ref": "#/$defs/RemoteProjectListResponse"
+    },
+    {
+      "$ref": "#/$defs/CreateRemoteProjectInput"
+    },
+    {
+      "$ref": "#/$defs/CreateRemoteProjectResponse"
+    },
+    {
+      "$ref": "#/$defs/RemoteProjectTreeResponse"
+    },
+    {
+      "$ref": "#/$defs/ReadRemoteTextFileInput"
+    },
+    {
+      "$ref": "#/$defs/RemoteTextFileResponse"
+    },
+    {
+      "$ref": "#/$defs/SaveRemoteTextFileInput"
+    },
+    {
+      "$ref": "#/$defs/SaveRemoteTextFileResponse"
+    },
+    {
+      "$ref": "#/$defs/RemoteGitStatusResponse"
+    },
+    {
+      "$ref": "#/$defs/RemoteGitDiffInput"
+    },
+    {
+      "$ref": "#/$defs/RemoteGitDiffResponse"
     },
     {
       "$ref": "#/$defs/RemoteHostError"
@@ -71,6 +104,253 @@ export const REMOTE_HOST_SCHEMA: Readonly<Record<string, unknown>> = {
         "claude-agent-sdk",
         "codex-app-server"
       ]
+    },
+    "RemoteProject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+        }
+      }
+    },
+    "RemoteProjectListResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projects"
+      ],
+      "properties": {
+        "projects": {
+          "type": "array",
+          "maxItems": 10000,
+          "items": {
+            "$ref": "#/$defs/RemoteProject"
+          }
+        }
+      }
+    },
+    "CreateRemoteProjectInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+        }
+      }
+    },
+    "CreateRemoteProjectResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "project"
+      ],
+      "properties": {
+        "project": {
+          "$ref": "#/$defs/RemoteProject"
+        }
+      }
+    },
+    "RemoteProjectTreeEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "kind"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "file",
+            "directory"
+          ]
+        }
+      }
+    },
+    "RemoteProjectTreeResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entries"
+      ],
+      "properties": {
+        "entries": {
+          "type": "array",
+          "maxItems": 10000,
+          "items": {
+            "$ref": "#/$defs/RemoteProjectTreeEntry"
+          }
+        }
+      }
+    },
+    "ReadRemoteTextFileInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        }
+      }
+    },
+    "RemoteTextFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "text",
+        "sha256",
+        "size"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 5242880
+        },
+        "sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5242880
+        }
+      }
+    },
+    "RemoteTextFileResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file"
+      ],
+      "properties": {
+        "file": {
+          "$ref": "#/$defs/RemoteTextFile"
+        }
+      }
+    },
+    "SaveRemoteTextFileInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "text",
+        "ifMatchSha256"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 5242880
+        },
+        "ifMatchSha256": {
+          "$ref": "#/$defs/Sha256"
+        }
+      }
+    },
+    "SavedRemoteTextFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "sha256",
+        "size"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5242880
+        }
+      }
+    },
+    "SaveRemoteTextFileResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file"
+      ],
+      "properties": {
+        "file": {
+          "$ref": "#/$defs/SavedRemoteTextFile"
+        }
+      }
+    },
+    "RemoteGitStatusResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "porcelainV2"
+      ],
+      "properties": {
+        "porcelainV2": {
+          "type": "string",
+          "maxLength": 2097152
+        }
+      }
+    },
+    "RemoteGitDiffInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        }
+      }
+    },
+    "RemoteGitDiffResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "patch"
+      ],
+      "properties": {
+        "patch": {
+          "type": "string",
+          "maxLength": 2097152
+        }
+      }
     },
     "RemoteRuntimeFeatureSet": {
       "type": "object",
@@ -1429,6 +1709,17 @@ export type RemoteHostWireContract =
   | RemoteTurnStatus
   | RemoteInteractionRequest
   | RemoteInteractionResponse
+  | RemoteProjectListResponse
+  | CreateRemoteProjectInput
+  | CreateRemoteProjectResponse
+  | RemoteProjectTreeResponse
+  | ReadRemoteTextFileInput
+  | RemoteTextFileResponse
+  | SaveRemoteTextFileInput
+  | SaveRemoteTextFileResponse
+  | RemoteGitStatusResponse
+  | RemoteGitDiffInput
+  | RemoteGitDiffResponse
   | RemoteHostError
 export type Sha256 = string
 export type Identifier = string
@@ -1733,4 +2024,64 @@ export interface RemoteTurnAttachment {
   mimeType: string
   size: number
   sha256: Sha256
+}
+export interface RemoteProjectListResponse {
+  /**
+   * @maxItems 10000
+   */
+  projects: RemoteProject[]
+}
+export interface RemoteProject {
+  id: Identifier
+  name: string
+}
+export interface CreateRemoteProjectInput {
+  name: string
+}
+export interface CreateRemoteProjectResponse {
+  project: RemoteProject
+}
+export interface RemoteProjectTreeResponse {
+  /**
+   * @maxItems 10000
+   */
+  entries: RemoteProjectTreeEntry[]
+}
+export interface RemoteProjectTreeEntry {
+  path: string
+  kind: 'file' | 'directory'
+}
+export interface ReadRemoteTextFileInput {
+  path: string
+}
+export interface RemoteTextFileResponse {
+  file: RemoteTextFile
+}
+export interface RemoteTextFile {
+  path: string
+  text: string
+  sha256: Sha256
+  size: number
+}
+export interface SaveRemoteTextFileInput {
+  path: string
+  text: string
+  ifMatchSha256: Sha256
+}
+export interface SaveRemoteTextFileResponse {
+  file: SavedRemoteTextFile
+}
+export interface SavedRemoteTextFile {
+  path: string
+  sha256: Sha256
+  size: number
+}
+export interface RemoteGitStatusResponse {
+  porcelainV2: string
+}
+export interface RemoteGitDiffInput {
+  path?: string
+}
+export interface RemoteGitDiffResponse {
+  patch: string
 }

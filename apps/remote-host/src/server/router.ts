@@ -19,6 +19,7 @@ export interface RouterDependencies {
   getHello: () => RemoteHostHello | Promise<RemoteHostHello>
   maxBodyBytes?: number
   maxResponseBytes?: number
+  acquireAuthorizedRequestSlot?: (pathname: string) => (() => void) | null
   handleAuthorizedRequest?: (request: BoundedAuthorizedRequest, responder: BoundedHttpResponder) => boolean | Promise<boolean>
 }
 
@@ -57,24 +58,28 @@ export async function routeRequest(request: IncomingMessage, response: ServerRes
     return sendJson(response, 401, { error: 'unauthorized' }, dependencies.maxResponseBytes)
   }
 
-  const body = await readRequestBody(request, dependencies.maxBodyBytes ?? DEFAULT_SERVER_LIMITS.maxBodyBytes)
-  if (pathname === '/v1/hello') {
-    if (request.method !== 'GET') return sendJson(response, 405, { error: 'method_not_allowed' }, dependencies.maxResponseBytes)
-    if (body.length > 0) return sendJson(response, 400, { error: 'unexpected_body' }, dependencies.maxResponseBytes)
-    return sendJson(response, 200, await dependencies.getHello(), dependencies.maxResponseBytes)
-  }
+  const release = dependencies.acquireAuthorizedRequestSlot?.(pathname)
+  if (release === null) return sendJson(response, 503, { error: 'server_busy' }, dependencies.maxResponseBytes)
+  try {
+    const body = await readRequestBody(request, dependencies.maxBodyBytes ?? DEFAULT_SERVER_LIMITS.maxBodyBytes)
+    if (pathname === '/v1/hello') {
+      if (request.method !== 'GET') return sendJson(response, 405, { error: 'method_not_allowed' }, dependencies.maxResponseBytes)
+      if (body.length > 0) return sendJson(response, 400, { error: 'unexpected_body' }, dependencies.maxResponseBytes)
+      return sendJson(response, 200, await dependencies.getHello(), dependencies.maxResponseBytes)
+    }
 
-  if (dependencies.handleAuthorizedRequest) {
-    const boundedRequest: BoundedAuthorizedRequest = {
-      method: request.method ?? 'GET',
-      pathname,
-      contentType: typeof request.headers['content-type'] === 'string' ? request.headers['content-type'] : undefined,
-      body,
+    if (dependencies.handleAuthorizedRequest) {
+      const boundedRequest: BoundedAuthorizedRequest = {
+        method: request.method ?? 'GET',
+        pathname,
+        contentType: typeof request.headers['content-type'] === 'string' ? request.headers['content-type'] : undefined,
+        body,
+      }
+      const responder: BoundedHttpResponder = {
+        json: (statusCode, value) => sendJson(response, statusCode, value, dependencies.maxResponseBytes),
+      }
+      if (await dependencies.handleAuthorizedRequest(boundedRequest, responder)) return
     }
-    const responder: BoundedHttpResponder = {
-      json: (statusCode, value) => sendJson(response, statusCode, value, dependencies.maxResponseBytes),
-    }
-    if (await dependencies.handleAuthorizedRequest(boundedRequest, responder)) return
-  }
-  sendJson(response, 404, { error: 'not_found' })
+    sendJson(response, 404, { error: 'not_found' })
+  } finally { release?.() }
 }

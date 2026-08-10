@@ -5,6 +5,13 @@ import { runPairCommand } from './commands/pair.js'
 import { loadOrCreateHostRuntimeConfig } from './config/config-store.js'
 import { createRemoteHostPaths, executorSocketPath } from './config/paths.js'
 import { startExecutorServer } from './executors/executor-server.js'
+import { FileService } from './projects/file-service.js'
+import { GitService } from './projects/git-service.js'
+import { defaultNativePathGuardHelperPath, NativePathGuard } from './projects/native-path-guard.js'
+import { ProjectEventStream } from './projects/project-event-stream.js'
+import { ProjectRegistry } from './projects/project-registry.js'
+import { createProjectRouteHandler } from './projects/project-routes.js'
+import { ProjectWatcher } from './projects/project-watcher.js'
 import { createUnsafeSameUidPeerCredentials, unavailableProductionPeerCredentials } from './executors/peer-credentials.js'
 import { createRemoteHostHello } from './server/hello.js'
 import { startRemoteHostHttpServer } from './server/http-server.js'
@@ -25,15 +32,48 @@ async function serve(args: string[]): Promise<void> {
   const paths = createRemoteHostPaths({ stateDirectory: optionValue(args, '--state-dir') })
   const runtime = await loadOrCreateHostRuntimeConfig(paths, { deploymentMode: unsafeDevSameUid ? 'unsafe-dev-same-uid' : 'production' })
   const tokenStore = new TokenStore(paths)
-  const server = await startRemoteHostHttpServer({
-    host: runtime.config.listen.host,
-    port: runtime.config.listen.port,
-    tokenStore,
-    getHello: () => createRemoteHostHello(runtime),
-  })
+  let projectWatcher: ProjectWatcher | undefined
+  let server: Awaited<ReturnType<typeof startRemoteHostHttpServer>>
+  try {
+    let handleAuthorizedRequest: Parameters<typeof startRemoteHostHttpServer>[0]['handleAuthorizedRequest']
+    let onAuthorizedWebSocket: Parameters<typeof startRemoteHostHttpServer>[0]['onAuthorizedWebSocket']
+    if (process.platform === 'linux') {
+      const pathGuard = new NativePathGuard()
+      const registry = new ProjectRegistry({ instanceId: runtime.config.instanceId, projectRoot: runtime.config.projectRoot, pathGuard })
+      const projects = await registry.scan()
+      const eventStream = new ProjectEventStream()
+      projectWatcher = new ProjectWatcher(registry, pathGuard, (event) => eventStream.publish(event))
+      for (const project of projects) await projectWatcher.watch(project.id)
+      handleAuthorizedRequest = createProjectRouteHandler({
+        registry,
+        files: new FileService(registry, pathGuard),
+        git: new GitService(registry, defaultNativePathGuardHelperPath()),
+        onProjectCreated: (projectId) => projectWatcher?.watch(projectId),
+      })
+      onAuthorizedWebSocket = (connection, request) => {
+        if (request.pathname !== '/v1/projects/events') return connection.close(1008, 'unsupported_stream')
+        eventStream.add(connection)
+      }
+    }
+    server = await startRemoteHostHttpServer({
+      host: runtime.config.listen.host,
+      port: runtime.config.listen.port,
+      tokenStore,
+      getHello: () => createRemoteHostHello(runtime),
+      handleAuthorizedRequest,
+      onAuthorizedWebSocket,
+    })
+  } catch (error) {
+    await projectWatcher?.close().catch(() => undefined)
+    throw error
+  }
   process.stdout.write(`${JSON.stringify({ status: 'listening', host: server.host, port: server.port, deploymentMode: runtime.config.deploymentMode, productionReady: runtime.productionReady })}\n`)
   await new Promise<void>((resolve) => {
-    const stop = () => { process.off('SIGINT', stop); process.off('SIGTERM', stop); void server.close().finally(resolve) }
+    const stop = () => {
+      process.off('SIGINT', stop); process.off('SIGTERM', stop)
+      const watcherClosed = projectWatcher ? projectWatcher.close().catch(() => undefined) : Promise.resolve()
+      void watcherClosed.then(() => server.close()).finally(resolve)
+    }
     process.on('SIGINT', stop)
     process.on('SIGTERM', stop)
   })

@@ -6,6 +6,7 @@ export interface RemoteHostServerLimits {
   maxJsonLineBytes: number
   maxConnections: number
   maxConcurrentRequests: number
+  maxConcurrentProjectRequests: number
   maxWebSocketConnections: number
   maxWebSocketBufferedBytes: number
   maxWebSocketMessagesPerWindow: number
@@ -22,10 +23,11 @@ export interface RemoteHostServerLimits {
 
 export const DEFAULT_SERVER_LIMITS: Readonly<RemoteHostServerLimits> = Object.freeze({
   maxHeaderBytes: 16 * 1024,
-  maxBodyBytes: 1024 * 1024,
+  maxBodyBytes: 32 * 1024 * 1024,
   maxJsonLineBytes: 1024 * 1024,
   maxConnections: 64,
   maxConcurrentRequests: 32,
+  maxConcurrentProjectRequests: 4,
   maxWebSocketConnections: 16,
   maxWebSocketBufferedBytes: 512 * 1024,
   maxWebSocketMessagesPerWindow: 120,
@@ -34,7 +36,7 @@ export const DEFAULT_SERVER_LIMITS: Readonly<RemoteHostServerLimits> = Object.fr
   headersTimeoutMs: 10_000,
   requestTimeoutMs: 30_000,
   keepAliveTimeoutMs: 5_000,
-  maxHttpResponseBytes: 2 * 1024 * 1024,
+  maxHttpResponseBytes: 32 * 1024 * 1024,
   maxToolOutputBytes: 2 * 1024 * 1024,
   maxEventBytes: 256 * 1024,
   maxBlobDiskBytes: 2 * 1024 * 1024 * 1024,

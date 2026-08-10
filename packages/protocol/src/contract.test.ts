@@ -4,13 +4,16 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import {
   REMOTE_HOST_SCHEMA_SHA256,
+  RemoteHostContractError,
   decodeRemoteHostError,
   decodeRemoteHostEvent,
   decodeRemoteHostHello,
   decodeRemoteHostTarget,
   decodeRemoteInteractionRequest,
   decodeRemoteInteractionResponse,
+  decodeRemoteProjectListResponse,
   decodeRemoteSessionBinding,
+  decodeSaveRemoteTextFileInput,
   decodeRemoteSnapshotResponse,
   decodeRemoteTurnRequest,
   decodeRemoteTurnStatus,
@@ -130,6 +133,14 @@ describe('Remote Host v1 contract', () => {
     expect(interaction.workerGeneration).toBe(2)
     expect(decodeRemoteInteractionResponse({ interactionId: 'interaction-1', workerGeneration: 2, status: 'answered', answer: 'A', respondedAt: timestamp }).status).toBe('answered')
     expect(decodeRemoteHostError({ code: 'runtime_incompatible', message: 'Mismatch', retryable: false, unknown: true })).toEqual({ code: 'runtime_incompatible', message: 'Mismatch', retryable: false })
+  })
+
+  test('decodes project, text-save, and Git DTO surfaces without leaking roots', () => {
+    expect(decodeRemoteProjectListResponse({ projects: [{ id: 'prj_1', name: 'alpha', rootPath: '/escape' }], rootPath: '/escape' })).toEqual({ projects: [{ id: 'prj_1', name: 'alpha' }] })
+    expect(decodeSaveRemoteTextFileInput({ path: 'src/index.ts', text: 'next', ifMatchSha256: 'a'.repeat(64), rootPath: '/escape' })).toEqual({
+      path: 'src/index.ts', text: 'next', ifMatchSha256: 'a'.repeat(64),
+    })
+    expect(() => decodeSaveRemoteTextFileInput({ path: 'x', text: 'x', ifMatchSha256: 'bad' })).toThrow(RemoteHostContractError)
   })
 
   test('runtime and adapter guards reject retired or unknown values', () => {

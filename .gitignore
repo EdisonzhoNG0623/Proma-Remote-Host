@@ -7,3 +7,4 @@ coverage/
 .env.*
 !.env.example
 apps/remote-host/src/runtimes/fixtures/generated/
+apps/remote-host/native/path-guard/proma-path-guard

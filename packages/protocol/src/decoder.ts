@@ -1,14 +1,25 @@
 import type {
+  CreateRemoteProjectInput,
+  CreateRemoteProjectResponse,
+  ReadRemoteTextFileInput,
+  RemoteGitDiffInput,
+  RemoteGitDiffResponse,
+  RemoteGitStatusResponse,
   RemoteHostError,
   RemoteHostEvent,
   RemoteHostHello,
   RemoteHostTarget,
   RemoteInteractionRequest,
   RemoteInteractionResponse,
+  RemoteProjectListResponse,
+  RemoteProjectTreeResponse,
   RemoteSessionBinding,
   RemoteSnapshotResponse,
+  RemoteTextFileResponse,
   RemoteTurnRequest,
   RemoteTurnStatus,
+  SaveRemoteTextFileInput,
+  SaveRemoteTextFileResponse,
 } from './generated.js'
 import { decodeRemoteHostDefinition } from './schema-decoder.js'
 
@@ -50,6 +61,50 @@ export function decodeRemoteInteractionResponse(value: unknown): RemoteInteracti
 
 export function decodeRemoteHostError(value: unknown): RemoteHostError {
   return decodeRemoteHostDefinition<RemoteHostError>('RemoteHostError', value)
+}
+
+export function decodeRemoteProjectListResponse(value: unknown): RemoteProjectListResponse {
+  return decodeRemoteHostDefinition<RemoteProjectListResponse>('RemoteProjectListResponse', value)
+}
+
+export function decodeCreateRemoteProjectInput(value: unknown): CreateRemoteProjectInput {
+  return decodeRemoteHostDefinition<CreateRemoteProjectInput>('CreateRemoteProjectInput', value)
+}
+
+export function decodeCreateRemoteProjectResponse(value: unknown): CreateRemoteProjectResponse {
+  return decodeRemoteHostDefinition<CreateRemoteProjectResponse>('CreateRemoteProjectResponse', value)
+}
+
+export function decodeRemoteProjectTreeResponse(value: unknown): RemoteProjectTreeResponse {
+  return decodeRemoteHostDefinition<RemoteProjectTreeResponse>('RemoteProjectTreeResponse', value)
+}
+
+export function decodeReadRemoteTextFileInput(value: unknown): ReadRemoteTextFileInput {
+  return decodeRemoteHostDefinition<ReadRemoteTextFileInput>('ReadRemoteTextFileInput', value)
+}
+
+export function decodeRemoteTextFileResponse(value: unknown): RemoteTextFileResponse {
+  return decodeRemoteHostDefinition<RemoteTextFileResponse>('RemoteTextFileResponse', value)
+}
+
+export function decodeSaveRemoteTextFileInput(value: unknown): SaveRemoteTextFileInput {
+  return decodeRemoteHostDefinition<SaveRemoteTextFileInput>('SaveRemoteTextFileInput', value)
+}
+
+export function decodeSaveRemoteTextFileResponse(value: unknown): SaveRemoteTextFileResponse {
+  return decodeRemoteHostDefinition<SaveRemoteTextFileResponse>('SaveRemoteTextFileResponse', value)
+}
+
+export function decodeRemoteGitStatusResponse(value: unknown): RemoteGitStatusResponse {
+  return decodeRemoteHostDefinition<RemoteGitStatusResponse>('RemoteGitStatusResponse', value)
+}
+
+export function decodeRemoteGitDiffInput(value: unknown): RemoteGitDiffInput {
+  return decodeRemoteHostDefinition<RemoteGitDiffInput>('RemoteGitDiffInput', value)
+}
+
+export function decodeRemoteGitDiffResponse(value: unknown): RemoteGitDiffResponse {
+  return decodeRemoteHostDefinition<RemoteGitDiffResponse>('RemoteGitDiffResponse', value)
 }
 
 export function isRemoteRuntimeKind(value: unknown): value is 'pi' | 'claude-code' | 'codex' {

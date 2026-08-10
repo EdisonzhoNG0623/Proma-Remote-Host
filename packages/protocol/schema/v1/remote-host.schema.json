@@ -13,6 +13,17 @@
     { "$ref": "#/$defs/RemoteTurnStatus" },
     { "$ref": "#/$defs/RemoteInteractionRequest" },
     { "$ref": "#/$defs/RemoteInteractionResponse" },
+    { "$ref": "#/$defs/RemoteProjectListResponse" },
+    { "$ref": "#/$defs/CreateRemoteProjectInput" },
+    { "$ref": "#/$defs/CreateRemoteProjectResponse" },
+    { "$ref": "#/$defs/RemoteProjectTreeResponse" },
+    { "$ref": "#/$defs/ReadRemoteTextFileInput" },
+    { "$ref": "#/$defs/RemoteTextFileResponse" },
+    { "$ref": "#/$defs/SaveRemoteTextFileInput" },
+    { "$ref": "#/$defs/SaveRemoteTextFileResponse" },
+    { "$ref": "#/$defs/RemoteGitStatusResponse" },
+    { "$ref": "#/$defs/RemoteGitDiffInput" },
+    { "$ref": "#/$defs/RemoteGitDiffResponse" },
     { "$ref": "#/$defs/RemoteHostError" }
   ],
   "$defs": {
@@ -21,6 +32,114 @@
     "Sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
     "RemoteRuntimeKind": { "type": "string", "enum": ["pi", "claude-code", "codex"] },
     "RemoteAdapterMode": { "type": "string", "enum": ["pi-sdk", "claude-agent-sdk", "codex-app-server"] },
+    "RemoteProject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "$ref": "#/$defs/Identifier" },
+        "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$" }
+      }
+    },
+    "RemoteProjectListResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["projects"],
+      "properties": { "projects": { "type": "array", "maxItems": 10000, "items": { "$ref": "#/$defs/RemoteProject" } } }
+    },
+    "CreateRemoteProjectInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": { "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$" } }
+    },
+    "CreateRemoteProjectResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["project"],
+      "properties": { "project": { "$ref": "#/$defs/RemoteProject" } }
+    },
+    "RemoteProjectTreeEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "kind"],
+      "properties": {
+        "path": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "kind": { "type": "string", "enum": ["file", "directory"] }
+      }
+    },
+    "RemoteProjectTreeResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entries"],
+      "properties": { "entries": { "type": "array", "maxItems": 10000, "items": { "$ref": "#/$defs/RemoteProjectTreeEntry" } } }
+    },
+    "ReadRemoteTextFileInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path"],
+      "properties": { "path": { "type": "string", "minLength": 1, "maxLength": 4096 } }
+    },
+    "RemoteTextFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "text", "sha256", "size"],
+      "properties": {
+        "path": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "text": { "type": "string", "maxLength": 5242880 },
+        "sha256": { "$ref": "#/$defs/Sha256" },
+        "size": { "type": "integer", "minimum": 0, "maximum": 5242880 }
+      }
+    },
+    "RemoteTextFileResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file"],
+      "properties": { "file": { "$ref": "#/$defs/RemoteTextFile" } }
+    },
+    "SaveRemoteTextFileInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "text", "ifMatchSha256"],
+      "properties": {
+        "path": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "text": { "type": "string", "maxLength": 5242880 },
+        "ifMatchSha256": { "$ref": "#/$defs/Sha256" }
+      }
+    },
+    "SavedRemoteTextFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256", "size"],
+      "properties": {
+        "path": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "sha256": { "$ref": "#/$defs/Sha256" },
+        "size": { "type": "integer", "minimum": 0, "maximum": 5242880 }
+      }
+    },
+    "SaveRemoteTextFileResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file"],
+      "properties": { "file": { "$ref": "#/$defs/SavedRemoteTextFile" } }
+    },
+    "RemoteGitStatusResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["porcelainV2"],
+      "properties": { "porcelainV2": { "type": "string", "maxLength": 2097152 } }
+    },
+    "RemoteGitDiffInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "path": { "type": "string", "minLength": 1, "maxLength": 4096 } }
+    },
+    "RemoteGitDiffResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["patch"],
+      "properties": { "patch": { "type": "string", "maxLength": 2097152 } }
+    },
     "RemoteRuntimeFeatureSet": {
       "type": "object",
       "additionalProperties": false,

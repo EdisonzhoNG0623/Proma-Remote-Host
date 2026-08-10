@@ -13,7 +13,7 @@
     },
     "apps/remote-host": {
       "name": "@proma/remote-host",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "bin": {
         "proma-remote-host": "./dist/index.mjs",
       },
@@ -31,7 +31,7 @@
     },
     "packages/protocol": {
       "name": "@proma/remote-host-protocol",
-      "version": "0.1.3",
+      "version": "0.1.4",
     },
   },
   "overrides": {

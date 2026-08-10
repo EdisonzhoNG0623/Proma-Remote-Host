@@ -9,6 +9,7 @@ import { isAuthorizedRequest, routeRequest, sendJson, type RouterDependencies } 
 export interface BoundedWebSocketConnection {
   sendEvent(value: unknown): void
   onJsonMessage(handler: (value: unknown) => void): void
+  onClose(handler: () => void): void
   close(code?: number, reason?: string): void
 }
 
@@ -56,6 +57,7 @@ export function createBoundedWebSocketConnection(socket: WebSocket, limits: Remo
         try { handler(JSON.parse(data.toString()) as unknown) } catch { socket.close(1007, 'invalid_json') }
       })
     },
+    onClose(handler) { socket.once('close', handler) },
     close(code = 1000, reason = '') { socket.close(code, Buffer.from(reason, 'utf8').subarray(0, 120).toString('utf8')) },
   }
 }
@@ -75,6 +77,14 @@ export async function startRemoteHostHttpServer(options: RemoteHostHttpServerOpt
   const limits = options.limits ?? DEFAULT_SERVER_LIMITS
   const sockets = new Set<Socket>()
   let activeRequests = 0
+  let activeProjectRequests = 0
+  const acquireAuthorizedRequestSlot = (pathname: string): (() => void) | null => {
+    if (!pathname.startsWith('/v1/projects')) return () => undefined
+    if (activeProjectRequests >= limits.maxConcurrentProjectRequests) return null
+    activeProjectRequests += 1
+    let released = false
+    return () => { if (!released) { released = true; activeProjectRequests -= 1 } }
+  }
   const webSocketServer = options.onAuthorizedWebSocket
     ? new WebSocketServer({ noServer: true, maxPayload: limits.maxJsonLineBytes, perMessageDeflate: false, clientTracking: true })
     : null
@@ -100,7 +110,7 @@ export async function startRemoteHostHttpServer(options: RemoteHostHttpServerOpt
     const release = () => { if (!released) { released = true; activeRequests -= 1 } }
     response.once('finish', release)
     response.once('close', release)
-    void routeRequest(request, response, { ...options, maxBodyBytes: limits.maxBodyBytes, maxResponseBytes: limits.maxHttpResponseBytes }).catch((error: unknown) => {
+    void routeRequest(request, response, { ...options, maxBodyBytes: limits.maxBodyBytes, maxResponseBytes: limits.maxHttpResponseBytes, acquireAuthorizedRequestSlot }).catch((error: unknown) => {
       if (response.headersSent) return response.destroy(error instanceof Error ? error : undefined)
       if (error instanceof HttpInputError) return sendJson(response, error.statusCode, { error: error.message })
       sendJson(response, 500, { error: 'internal_error' })

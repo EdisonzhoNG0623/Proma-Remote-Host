@@ -1,0 +1,39 @@
+[Unit]
+Description=Proma Remote Host — Control Plane
+Documentation=https://proma.cool/docs/remote-host
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=proma-host
+Group=proma-host
+ExecStart=/home/proma-host/.local/share/proma-remote-host/current/dist/index.mjs serve
+Restart=on-failure
+RestartSec=5s
+
+# Security hardening
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/proma-host/.local/share/proma-remote-host/data
+ReadWritePaths=/home/proma-host/.config/proma-remote-host
+ReadWritePaths=/opt/ai/projects
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+
+# Resource limits
+LimitNOFILE=65536
+LimitNPROC=512
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,35 @@
+[Unit]
+Description=Proma Remote Host — Runtime Executor (%i)
+Documentation=https://proma.cool/docs/remote-host
+BindsTo=proma-remote-host.service
+After=proma-remote-host.service
+
+[Service]
+Type=simple
+User=proma-%i
+Group=proma-%i
+ExecStart=/home/proma-host/.local/share/proma-remote-host/current/dist/index.mjs executor --runtime %i
+
+# Security hardening
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=no
+RemoveIPC=yes
+
+# Resource limits
+LimitNOFILE=8192
+LimitNPROC=256
+MemoryMax=2G
+CPUQuota=200%
+
+[Install]
+WantedBy=multi-user.target

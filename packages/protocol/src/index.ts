@@ -1,1 +1,3 @@
-export const REMOTE_HOST_PROTOCOL_VERSION = 1 as const
+export * from './generated.js'
+export * from './decoder.js'
+export { RemoteHostContractError } from './schema-decoder.js'

@@ -1,6 +1,8 @@
 import type {
   CreateRemoteProjectInput,
   CreateRemoteProjectResponse,
+  CreateRemoteSessionInput,
+  CreateRemoteSessionResponse,
   ReadRemoteTextFileInput,
   RemoteGitDiffInput,
   RemoteGitDiffResponse,
@@ -11,15 +13,18 @@ import type {
   RemoteHostTarget,
   RemoteInteractionRequest,
   RemoteInteractionResponse,
+  RemoteBlobUploadResponse,
   RemoteProjectListResponse,
   RemoteProjectTreeResponse,
   RemoteSessionBinding,
+  RemoteSessionListResponse,
   RemoteSnapshotResponse,
   RemoteTextFileResponse,
   RemoteTurnRequest,
   RemoteTurnStatus,
   SaveRemoteTextFileInput,
   SaveRemoteTextFileResponse,
+  RespondToRemoteInteractionInput,
 } from './generated.js'
 import { decodeRemoteHostDefinition } from './schema-decoder.js'
 
@@ -33,6 +38,26 @@ export function decodeRemoteHostTarget(value: unknown): RemoteHostTarget {
 
 export function decodeRemoteSessionBinding(value: unknown): RemoteSessionBinding {
   return decodeRemoteHostDefinition<RemoteSessionBinding>('RemoteSessionBinding', value)
+}
+
+export function decodeRemoteSessionListResponse(value: unknown): RemoteSessionListResponse {
+  return decodeRemoteHostDefinition<RemoteSessionListResponse>('RemoteSessionListResponse', value)
+}
+
+export function decodeCreateRemoteSessionInput(value: unknown): CreateRemoteSessionInput {
+  return decodeRemoteHostDefinition<CreateRemoteSessionInput>('CreateRemoteSessionInput', value)
+}
+
+export function decodeCreateRemoteSessionResponse(value: unknown): CreateRemoteSessionResponse {
+  return decodeRemoteHostDefinition<CreateRemoteSessionResponse>('CreateRemoteSessionResponse', value)
+}
+
+export function decodeRemoteBlobUploadResponse(value: unknown): RemoteBlobUploadResponse {
+  return decodeRemoteHostDefinition<RemoteBlobUploadResponse>('RemoteBlobUploadResponse', value)
+}
+
+export function decodeRespondToRemoteInteractionInput(value: unknown): RespondToRemoteInteractionInput {
+  return decodeRemoteHostDefinition<RespondToRemoteInteractionInput>('RespondToRemoteInteractionInput', value)
 }
 
 export function decodeRemoteSnapshotResponse(value: unknown): RemoteSnapshotResponse {

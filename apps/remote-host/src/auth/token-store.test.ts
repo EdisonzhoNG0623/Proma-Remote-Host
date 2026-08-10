@@ -37,6 +37,7 @@ describe('Remote Host token store', () => {
     const pairing = await store.pair()
     expect(constantTimeTokenHashEquals(hashBearerToken(pairing.token), pairing.token)).toBe(true)
     expect(await store.verify(pairing.token)).toBe(true)
+    expect(await store.identify(pairing.token)).toBe(pairing.tokenId)
     expect(await store.verify('prh_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')).toBe(false)
     expect(await store.revoke(pairing.tokenId)).toBe(true)
     expect(await store.verify(pairing.token)).toBe(false)

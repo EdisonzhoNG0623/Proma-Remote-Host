@@ -19,7 +19,7 @@ export function createRemoteHostHello(
     protocol: { min: 1, max: 1 },
     hostVersion: REMOTE_HOST_VERSION,
     protocolSchemaSha256: REMOTE_HOST_SCHEMA_SHA256,
-    minReaderVersion: '0.1.2',
+    minReaderVersion: '0.1.3',
     instanceId: runtime.config.instanceId,
     bootId: runtime.bootId,
     platform: { os: 'linux', arch: process.arch, node: process.versions.node },
@@ -30,7 +30,7 @@ export function createRemoteHostHello(
       maxAttachmentBytes: 25 * 1024 * 1024,
       maxTurnAttachmentBytes: 40 * 1024 * 1024,
       maxTextFileBytes: 5 * 1024 * 1024,
-      replayEvents: 10_000,
+      replayEvents: 2_048,
     },
   }
 }

@@ -4,7 +4,7 @@ import type { Duplex } from 'node:stream'
 import { WebSocketServer, type WebSocket } from 'ws'
 import type { TokenStore } from '../auth/token-store.js'
 import { assertResourceSize, DEFAULT_SERVER_LIMITS, HttpInputError, type RemoteHostServerLimits } from './limits.js'
-import { isAuthorizedRequest, routeRequest, sendJson, type RouterDependencies } from './router.js'
+import { authenticateRequest, isAuthorizedRequest, routeRequest, sendJson, type RouterDependencies } from './router.js'
 
 export interface BoundedWebSocketConnection {
   sendEvent(value: unknown): void
@@ -15,6 +15,8 @@ export interface BoundedWebSocketConnection {
 
 export interface BoundedWebSocketRequest {
   pathname: string
+  principalId: string
+  cursor?: string
 }
 
 export interface RemoteHostHttpServerOptions extends RouterDependencies {
@@ -78,12 +80,22 @@ export async function startRemoteHostHttpServer(options: RemoteHostHttpServerOpt
   const sockets = new Set<Socket>()
   let activeRequests = 0
   let activeProjectRequests = 0
+  let activeSessionRequests = 0
   const acquireAuthorizedRequestSlot = (pathname: string): (() => void) | null => {
-    if (!pathname.startsWith('/v1/projects')) return () => undefined
-    if (activeProjectRequests >= limits.maxConcurrentProjectRequests) return null
-    activeProjectRequests += 1
+    const isProject = pathname.startsWith('/v1/projects')
+    const isSession = pathname === '/v1/blobs' || pathname.startsWith('/v1/sessions') || pathname.startsWith('/v1/interactions')
+    if (!isProject && !isSession) return () => undefined
+    if (isProject && activeProjectRequests >= limits.maxConcurrentProjectRequests) return null
+    if (isSession && activeSessionRequests >= limits.maxConcurrentSessionRequests) return null
+    if (isProject) activeProjectRequests += 1
+    if (isSession) activeSessionRequests += 1
     let released = false
-    return () => { if (!released) { released = true; activeProjectRequests -= 1 } }
+    return () => {
+      if (released) return
+      released = true
+      if (isProject) activeProjectRequests -= 1
+      if (isSession) activeSessionRequests -= 1
+    }
   }
   const webSocketServer = options.onAuthorizedWebSocket
     ? new WebSocketServer({ noServer: true, maxPayload: limits.maxJsonLineBytes, perMessageDeflate: false, clientTracking: true })
@@ -132,15 +144,19 @@ export async function startRemoteHostHttpServer(options: RemoteHostHttpServerOpt
     void (async () => {
       const pathname = new URL(request.url ?? '/', 'http://127.0.0.1').pathname
       if (!pathname.startsWith('/v1/')) return rejectUpgrade(socket, 404, 'Not Found')
-      if (!await isAuthorizedWebSocketUpgrade(request, options.tokenStore)) return rejectUpgrade(socket, 401, 'Unauthorized')
+      const principalId = await authenticateRequest(request, options.tokenStore)
+      if (principalId === null) return rejectUpgrade(socket, 401, 'Unauthorized')
       if (!webSocketServer || !options.onAuthorizedWebSocket) return rejectUpgrade(socket, 404, 'Not Found')
       if (webSocketServer.clients.size >= limits.maxWebSocketConnections) return rejectUpgrade(socket, 503, 'Service Unavailable')
       webSocketServer.handleUpgrade(request, socket, head, (webSocket) => {
         webSocketAlive.set(webSocket, true)
         webSocket.on('pong', () => webSocketAlive.set(webSocket, true))
+        const url = new URL(request.url ?? '/', 'http://127.0.0.1')
+        const cursors = url.searchParams.getAll('cursor')
+        if (cursors.length > 1 || (cursors[0]?.length ?? 0) > 1_000) return webSocket.close(1008, 'invalid_cursor')
         options.onAuthorizedWebSocket?.(
           createBoundedWebSocketConnection(webSocket, limits),
-          { pathname },
+          { pathname, principalId, ...(cursors[0] === undefined ? {} : { cursor: cursors[0] }) },
         )
       })
     })().catch(() => rejectUpgrade(socket, 500, 'Internal Server Error'))

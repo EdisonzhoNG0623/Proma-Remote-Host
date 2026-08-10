@@ -268,13 +268,17 @@ export class TokenStore {
     return { tokenId, token, createdAt }
   }
 
-  async verify(token: string): Promise<boolean> {
+  async identify(token: string): Promise<string | null> {
     const state = (await this.load()).state
-    let matched = false
+    const matches: string[] = []
     for (const record of state.pairs.values()) {
-      matched = (constantTimeTokenHashEquals(record.sha256, token) && !state.revoked.has(record.tokenId)) || matched
+      if (constantTimeTokenHashEquals(record.sha256, token) && !state.revoked.has(record.tokenId)) matches.push(record.tokenId)
     }
-    return matched
+    return matches.length === 1 ? matches[0]! : null
+  }
+
+  async verify(token: string): Promise<boolean> {
+    return await this.identify(token) !== null
   }
 
   async revoke(tokenId: string): Promise<boolean> {

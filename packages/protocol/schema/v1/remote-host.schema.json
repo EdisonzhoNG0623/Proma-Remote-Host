@@ -7,6 +7,11 @@
     { "$ref": "#/$defs/RemoteHostHello" },
     { "$ref": "#/$defs/RemoteHostTarget" },
     { "$ref": "#/$defs/RemoteSessionBinding" },
+    { "$ref": "#/$defs/RemoteSessionListResponse" },
+    { "$ref": "#/$defs/CreateRemoteSessionInput" },
+    { "$ref": "#/$defs/CreateRemoteSessionResponse" },
+    { "$ref": "#/$defs/RemoteBlobUploadResponse" },
+    { "$ref": "#/$defs/RespondToRemoteInteractionInput" },
     { "$ref": "#/$defs/RemoteSnapshotResponse" },
     { "$ref": "#/$defs/RemoteHostEvent" },
     { "$ref": "#/$defs/RemoteTurnRequest" },
@@ -267,6 +272,72 @@
         "hostSessionId": { "$ref": "#/$defs/Identifier" }
       }
     },
+    "RemoteSessionRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hostSessionId", "projectId", "runtimeKind", "adapterMode", "state", "createdAt", "updatedAt"],
+      "properties": {
+        "hostSessionId": { "$ref": "#/$defs/Identifier" },
+        "projectId": { "$ref": "#/$defs/Identifier" },
+        "runtimeKind": { "$ref": "#/$defs/RemoteRuntimeKind" },
+        "adapterMode": { "$ref": "#/$defs/RemoteAdapterMode" },
+        "state": { "type": "string", "enum": ["idle", "active", "unknown"] },
+        "createdAt": { "$ref": "#/$defs/Timestamp" },
+        "updatedAt": { "$ref": "#/$defs/Timestamp" }
+      }
+    },
+    "RemoteSessionListResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sessions"],
+      "properties": { "sessions": { "type": "array", "maxItems": 1000, "items": { "$ref": "#/$defs/RemoteSessionRecord" } } }
+    },
+    "CreateRemoteSessionInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["projectId", "runtimeKind", "adapterMode"],
+      "properties": {
+        "projectId": { "$ref": "#/$defs/Identifier" },
+        "runtimeKind": { "$ref": "#/$defs/RemoteRuntimeKind" },
+        "adapterMode": { "$ref": "#/$defs/RemoteAdapterMode" }
+      }
+    },
+    "CreateRemoteSessionResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session"],
+      "properties": { "session": { "$ref": "#/$defs/RemoteSessionRecord" } }
+    },
+    "RemoteUploadedBlob": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["blobId", "name", "mimeType", "size", "sha256", "expiresAt"],
+      "properties": {
+        "blobId": { "$ref": "#/$defs/Identifier" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "mimeType": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "size": { "type": "integer", "minimum": 0, "maximum": 26214400 },
+        "sha256": { "$ref": "#/$defs/Sha256" },
+        "expiresAt": { "$ref": "#/$defs/Timestamp" }
+      }
+    },
+    "RemoteBlobUploadResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["blob"],
+      "properties": { "blob": { "$ref": "#/$defs/RemoteUploadedBlob" } }
+    },
+    "RespondToRemoteInteractionInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["workerGeneration", "status"],
+      "properties": {
+        "workerGeneration": { "type": "integer", "minimum": 0 },
+        "status": { "type": "string", "enum": ["allowed", "denied", "answered"] },
+        "optionId": { "$ref": "#/$defs/Identifier" },
+        "answer": { "type": "string", "maxLength": 10000 }
+      }
+    },
     "RemoteTurnAttachment": {
       "type": "object",
       "additionalProperties": false,
@@ -359,19 +430,19 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["kind", "id", "turnId", "text"],
-          "properties": { "kind": { "const": "user" }, "id": { "$ref": "#/$defs/Identifier" }, "turnId": { "$ref": "#/$defs/Identifier" }, "text": { "type": "string" } }
+          "properties": { "kind": { "const": "user" }, "id": { "$ref": "#/$defs/Identifier" }, "turnId": { "$ref": "#/$defs/Identifier" }, "text": { "type": "string", "maxLength": 1000000 } }
         },
         {
           "type": "object",
           "additionalProperties": false,
           "required": ["kind", "id", "turnId", "text"],
-          "properties": { "kind": { "const": "assistant" }, "id": { "$ref": "#/$defs/Identifier" }, "turnId": { "$ref": "#/$defs/Identifier" }, "text": { "type": "string" } }
+          "properties": { "kind": { "const": "assistant" }, "id": { "$ref": "#/$defs/Identifier" }, "turnId": { "$ref": "#/$defs/Identifier" }, "text": { "type": "string", "maxLength": 1000000 } }
         },
         {
           "type": "object",
           "additionalProperties": false,
           "required": ["kind", "id", "turnId", "text"],
-          "properties": { "kind": { "const": "thinking" }, "id": { "$ref": "#/$defs/Identifier" }, "turnId": { "$ref": "#/$defs/Identifier" }, "text": { "type": "string" } }
+          "properties": { "kind": { "const": "thinking" }, "id": { "$ref": "#/$defs/Identifier" }, "turnId": { "$ref": "#/$defs/Identifier" }, "text": { "type": "string", "maxLength": 1000000 } }
         },
         {
           "type": "object",
@@ -418,9 +489,9 @@
         "sessionId": { "$ref": "#/$defs/Identifier" },
         "runtimeKind": { "$ref": "#/$defs/RemoteRuntimeKind" },
         "projectId": { "$ref": "#/$defs/Identifier" },
-        "items": { "type": "array", "items": { "$ref": "#/$defs/RemoteSnapshotItem" } },
-        "pendingInteractions": { "type": "array", "items": { "$ref": "#/$defs/RemoteInteractionRequest" } },
-        "turns": { "type": "array", "items": { "$ref": "#/$defs/RemoteTurnStatus" } },
+        "items": { "type": "array", "maxItems": 100000, "items": { "$ref": "#/$defs/RemoteSnapshotItem" } },
+        "pendingInteractions": { "type": "array", "maxItems": 1000, "items": { "$ref": "#/$defs/RemoteInteractionRequest" } },
+        "turns": { "type": "array", "maxItems": 10000, "items": { "$ref": "#/$defs/RemoteTurnStatus" } },
         "updatedAt": { "$ref": "#/$defs/Timestamp" }
       }
     },
@@ -485,7 +556,7 @@
               "type": "object",
               "additionalProperties": false,
               "required": ["itemId", "delta"],
-              "properties": { "itemId": { "$ref": "#/$defs/Identifier" }, "delta": { "type": "string" } }
+              "properties": { "itemId": { "$ref": "#/$defs/Identifier" }, "delta": { "type": "string", "maxLength": 262144 } }
             }
           }
         }
@@ -504,7 +575,7 @@
               "type": "object",
               "additionalProperties": false,
               "required": ["itemId", "text"],
-              "properties": { "itemId": { "$ref": "#/$defs/Identifier" }, "text": { "type": "string" } }
+              "properties": { "itemId": { "$ref": "#/$defs/Identifier" }, "text": { "type": "string", "maxLength": 1000000 } }
             }
           }
         }

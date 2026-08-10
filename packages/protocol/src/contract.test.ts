@@ -5,6 +5,8 @@ import { resolve } from 'node:path'
 import {
   REMOTE_HOST_SCHEMA_SHA256,
   RemoteHostContractError,
+  decodeCreateRemoteSessionInput,
+  decodeRemoteBlobUploadResponse,
   decodeRemoteHostError,
   decodeRemoteHostEvent,
   decodeRemoteHostHello,
@@ -13,10 +15,12 @@ import {
   decodeRemoteInteractionResponse,
   decodeRemoteProjectListResponse,
   decodeRemoteSessionBinding,
+  decodeRemoteSessionListResponse,
   decodeSaveRemoteTextFileInput,
   decodeRemoteSnapshotResponse,
   decodeRemoteTurnRequest,
   decodeRemoteTurnStatus,
+  decodeRespondToRemoteInteractionInput,
   isRemoteAdapterMode,
   isRemoteRuntimeKind,
 } from './index.js'
@@ -88,6 +92,15 @@ describe('Remote Host v1 contract', () => {
       cwd: '/local/path', channelId: 'local-channel', credentialRef: 'secret-ref',
     })
     expect(binding).toEqual({ targetId: 'target-1', runtimeKind: 'pi', adapterMode: 'pi-sdk', projectId: 'project-1', hostSessionId: 'session-1' })
+  })
+
+  test('session, blob, and interaction endpoint DTOs strip private runtime identity', () => {
+    expect(decodeCreateRemoteSessionInput({ projectId: 'prj_1', runtimeKind: 'pi', adapterMode: 'pi-sdk', nativeSessionRef: '/private' })).toEqual({ projectId: 'prj_1', runtimeKind: 'pi', adapterMode: 'pi-sdk' })
+    expect(decodeRemoteSessionListResponse({ sessions: [{ hostSessionId: 'session-1', projectId: 'prj_1', runtimeKind: 'pi', adapterMode: 'pi-sdk', state: 'idle', createdAt: timestamp, updatedAt: timestamp, nativeSessionRef: '/private', ownerPrincipalId: 'token' }] })).toEqual({
+      sessions: [{ hostSessionId: 'session-1', projectId: 'prj_1', runtimeKind: 'pi', adapterMode: 'pi-sdk', state: 'idle', createdAt: timestamp, updatedAt: timestamp }],
+    })
+    expect(decodeRemoteBlobUploadResponse({ blob: { blobId: 'blob-1', name: 'a.txt', mimeType: 'text/plain', size: 1, sha256: digest, expiresAt: timestamp, path: '/private' } }).blob).not.toHaveProperty('path')
+    expect(decodeRespondToRemoteInteractionInput({ workerGeneration: 2, status: 'denied', nativeRequestId: 'private' })).toEqual({ workerGeneration: 2, status: 'denied' })
   })
 
   test('event scope is discriminated and project/session fields cannot be mixed', () => {

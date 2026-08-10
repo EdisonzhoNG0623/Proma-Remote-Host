@@ -6,7 +6,10 @@ import { DEFAULT_SERVER_LIMITS, readRequestBody } from './limits.js'
 export interface BoundedAuthorizedRequest {
   method: string
   pathname: string
+  principalId: string
   contentType?: string
+  headers: Readonly<Record<string, string | undefined>>
+  query: Readonly<Record<string, string | undefined>>
   body: Buffer
 }
 
@@ -15,7 +18,7 @@ export interface BoundedHttpResponder {
 }
 
 export interface RouterDependencies {
-  tokenStore: Pick<TokenStore, 'verify'>
+  tokenStore: Pick<TokenStore, 'verify'> & Partial<Pick<TokenStore, 'identify'>>
   getHello: () => RemoteHostHello | Promise<RemoteHostHello>
   maxBodyBytes?: number
   maxResponseBytes?: number
@@ -38,20 +41,28 @@ export function sendJson(response: ServerResponse, statusCode: number, value: un
   response.end(body)
 }
 
-export async function isAuthorizedRequest(request: IncomingMessage, tokenStore: Pick<TokenStore, 'verify'>): Promise<boolean> {
+export async function authenticateRequest(request: IncomingMessage, tokenStore: Pick<TokenStore, 'verify'> & Partial<Pick<TokenStore, 'identify'>>): Promise<string | null> {
   const token = readBearerToken(request.headers.authorization)
-  return token !== null && await tokenStore.verify(token)
+  if (token === null) return null
+  if (tokenStore.identify) return tokenStore.identify(token)
+  return await tokenStore.verify(token) ? 'authenticated' : null
+}
+
+export async function isAuthorizedRequest(request: IncomingMessage, tokenStore: Pick<TokenStore, 'verify'> & Partial<Pick<TokenStore, 'identify'>>): Promise<boolean> {
+  return await authenticateRequest(request, tokenStore) !== null
 }
 
 export async function routeRequest(request: IncomingMessage, response: ServerResponse, dependencies: RouterDependencies): Promise<void> {
-  const pathname = new URL(request.url ?? '/', 'http://127.0.0.1').pathname
+  const requestUrl = new URL(request.url ?? '/', 'http://127.0.0.1')
+  const pathname = requestUrl.pathname
   if (pathname === '/healthz') {
     if (request.method !== 'GET') return sendJson(response, 405, { error: 'method_not_allowed' })
     return sendJson(response, 200, { ok: true })
   }
 
   if (!pathname.startsWith('/v1/')) return sendJson(response, 404, { error: 'not_found' })
-  if (!await isAuthorizedRequest(request, dependencies.tokenStore)) {
+  const principalId = await authenticateRequest(request, dependencies.tokenStore)
+  if (principalId === null) {
     response.shouldKeepAlive = false
     response.setHeader('connection', 'close')
     response.setHeader('www-authenticate', 'Bearer')
@@ -72,7 +83,17 @@ export async function routeRequest(request: IncomingMessage, response: ServerRes
       const boundedRequest: BoundedAuthorizedRequest = {
         method: request.method ?? 'GET',
         pathname,
+        principalId,
         contentType: typeof request.headers['content-type'] === 'string' ? request.headers['content-type'] : undefined,
+        headers: Object.freeze({
+          'x-proma-session-id': typeof request.headers['x-proma-session-id'] === 'string' ? request.headers['x-proma-session-id'] : undefined,
+          'x-proma-file-name': typeof request.headers['x-proma-file-name'] === 'string' ? request.headers['x-proma-file-name'] : undefined,
+          'x-proma-sha256': typeof request.headers['x-proma-sha256'] === 'string' ? request.headers['x-proma-sha256'] : undefined,
+        }),
+        query: Object.freeze({
+          projectId: requestUrl.searchParams.getAll('projectId').length === 1 ? requestUrl.searchParams.get('projectId') ?? undefined : undefined,
+          runtimeKind: requestUrl.searchParams.getAll('runtimeKind').length === 1 ? requestUrl.searchParams.get('runtimeKind') ?? undefined : undefined,
+        }),
         body,
       }
       const responder: BoundedHttpResponder = {

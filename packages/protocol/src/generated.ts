@@ -1,9 +1,9 @@
 // GENERATED from packages/protocol/schema/v1/remote-host.schema.json. DO NOT EDIT.
-// Schema SHA-256: 49ba9af7cc5bf61d88b367209b5595e12bcf0cd534de3c40a93156190fe0b523
+// Schema SHA-256: c8c91d339e39b791c366a713f2dfdb0f0a00323a3c37f3c0afe6941c3fc102c2
 
 export const REMOTE_HOST_PROTOCOL_VERSION = 1 as const
 export const REMOTE_HOST_PROJECTS_ROOT = '/opt/ai/projects' as const
-export const REMOTE_HOST_SCHEMA_SHA256 = '49ba9af7cc5bf61d88b367209b5595e12bcf0cd534de3c40a93156190fe0b523' as const
+export const REMOTE_HOST_SCHEMA_SHA256 = 'c8c91d339e39b791c366a713f2dfdb0f0a00323a3c37f3c0afe6941c3fc102c2' as const
 export const REMOTE_HOST_SCHEMA: Readonly<Record<string, unknown>> = {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://proma.cool/schemas/remote-host/v1/remote-host.schema.json",
@@ -18,6 +18,21 @@ export const REMOTE_HOST_SCHEMA: Readonly<Record<string, unknown>> = {
     },
     {
       "$ref": "#/$defs/RemoteSessionBinding"
+    },
+    {
+      "$ref": "#/$defs/RemoteSessionListResponse"
+    },
+    {
+      "$ref": "#/$defs/CreateRemoteSessionInput"
+    },
+    {
+      "$ref": "#/$defs/CreateRemoteSessionResponse"
+    },
+    {
+      "$ref": "#/$defs/RemoteBlobUploadResponse"
+    },
+    {
+      "$ref": "#/$defs/RespondToRemoteInteractionInput"
     },
     {
       "$ref": "#/$defs/RemoteSnapshotResponse"
@@ -674,6 +689,174 @@ export const REMOTE_HOST_SCHEMA: Readonly<Record<string, unknown>> = {
         }
       }
     },
+    "RemoteSessionRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "hostSessionId",
+        "projectId",
+        "runtimeKind",
+        "adapterMode",
+        "state",
+        "createdAt",
+        "updatedAt"
+      ],
+      "properties": {
+        "hostSessionId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "projectId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "runtimeKind": {
+          "$ref": "#/$defs/RemoteRuntimeKind"
+        },
+        "adapterMode": {
+          "$ref": "#/$defs/RemoteAdapterMode"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "idle",
+            "active",
+            "unknown"
+          ]
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      }
+    },
+    "RemoteSessionListResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sessions"
+      ],
+      "properties": {
+        "sessions": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": {
+            "$ref": "#/$defs/RemoteSessionRecord"
+          }
+        }
+      }
+    },
+    "CreateRemoteSessionInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projectId",
+        "runtimeKind",
+        "adapterMode"
+      ],
+      "properties": {
+        "projectId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "runtimeKind": {
+          "$ref": "#/$defs/RemoteRuntimeKind"
+        },
+        "adapterMode": {
+          "$ref": "#/$defs/RemoteAdapterMode"
+        }
+      }
+    },
+    "CreateRemoteSessionResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "session"
+      ],
+      "properties": {
+        "session": {
+          "$ref": "#/$defs/RemoteSessionRecord"
+        }
+      }
+    },
+    "RemoteUploadedBlob": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "blobId",
+        "name",
+        "mimeType",
+        "size",
+        "sha256",
+        "expiresAt"
+      ],
+      "properties": {
+        "blobId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "mimeType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 26214400
+        },
+        "sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "expiresAt": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      }
+    },
+    "RemoteBlobUploadResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "blob"
+      ],
+      "properties": {
+        "blob": {
+          "$ref": "#/$defs/RemoteUploadedBlob"
+        }
+      }
+    },
+    "RespondToRemoteInteractionInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "workerGeneration",
+        "status"
+      ],
+      "properties": {
+        "workerGeneration": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "allowed",
+            "denied",
+            "answered"
+          ]
+        },
+        "optionId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "answer": {
+          "type": "string",
+          "maxLength": 10000
+        }
+      }
+    },
     "RemoteTurnAttachment": {
       "type": "object",
       "additionalProperties": false,
@@ -948,7 +1131,8 @@ export const REMOTE_HOST_SCHEMA: Readonly<Record<string, unknown>> = {
               "$ref": "#/$defs/Identifier"
             },
             "text": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 1000000
             }
           }
         },
@@ -972,7 +1156,8 @@ export const REMOTE_HOST_SCHEMA: Readonly<Record<string, unknown>> = {
               "$ref": "#/$defs/Identifier"
             },
             "text": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 1000000
             }
           }
         },
@@ -996,7 +1181,8 @@ export const REMOTE_HOST_SCHEMA: Readonly<Record<string, unknown>> = {
               "$ref": "#/$defs/Identifier"
             },
             "text": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 1000000
             }
           }
         },
@@ -1138,18 +1324,21 @@ export const REMOTE_HOST_SCHEMA: Readonly<Record<string, unknown>> = {
         },
         "items": {
           "type": "array",
+          "maxItems": 100000,
           "items": {
             "$ref": "#/$defs/RemoteSnapshotItem"
           }
         },
         "pendingInteractions": {
           "type": "array",
+          "maxItems": 1000,
           "items": {
             "$ref": "#/$defs/RemoteInteractionRequest"
           }
         },
         "turns": {
           "type": "array",
+          "maxItems": 10000,
           "items": {
             "$ref": "#/$defs/RemoteTurnStatus"
           }
@@ -1298,7 +1487,8 @@ export const REMOTE_HOST_SCHEMA: Readonly<Record<string, unknown>> = {
                   "$ref": "#/$defs/Identifier"
                 },
                 "delta": {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 262144
                 }
               }
             }
@@ -1338,7 +1528,8 @@ export const REMOTE_HOST_SCHEMA: Readonly<Record<string, unknown>> = {
                   "$ref": "#/$defs/Identifier"
                 },
                 "text": {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 1000000
                 }
               }
             }
@@ -1703,6 +1894,11 @@ export type RemoteHostWireContract =
   | RemoteHostHello
   | RemoteHostTarget
   | RemoteSessionBinding
+  | RemoteSessionListResponse
+  | CreateRemoteSessionInput
+  | CreateRemoteSessionResponse
+  | RemoteBlobUploadResponse
+  | RespondToRemoteInteractionInput
   | RemoteSnapshotResponse
   | RemoteHostEvent
   | RemoteTurnRequest
@@ -1725,6 +1921,7 @@ export type Sha256 = string
 export type Identifier = string
 export type RemoteRuntimeKind = 'pi' | 'claude-code' | 'codex'
 export type RemoteAdapterMode = 'pi-sdk' | 'claude-agent-sdk' | 'codex-app-server'
+export type Timestamp = string
 export type RemoteSnapshotItem =
   | {
       kind: 'user'
@@ -1767,7 +1964,6 @@ export type RemoteSnapshotItem =
       code: string
       message: string
     }
-export type Timestamp = string
 export type RemoteHostEvent =
   | TurnLifecycleEvent
   | TurnFailedEvent
@@ -1926,6 +2122,46 @@ export interface RemoteSessionBinding {
   projectId: Identifier
   hostSessionId: Identifier
 }
+export interface RemoteSessionListResponse {
+  /**
+   * @maxItems 1000
+   */
+  sessions: RemoteSessionRecord[]
+}
+export interface RemoteSessionRecord {
+  hostSessionId: Identifier
+  projectId: Identifier
+  runtimeKind: RemoteRuntimeKind
+  adapterMode: RemoteAdapterMode
+  state: 'idle' | 'active' | 'unknown'
+  createdAt: Timestamp
+  updatedAt: Timestamp
+}
+export interface CreateRemoteSessionInput {
+  projectId: Identifier
+  runtimeKind: RemoteRuntimeKind
+  adapterMode: RemoteAdapterMode
+}
+export interface CreateRemoteSessionResponse {
+  session: RemoteSessionRecord
+}
+export interface RemoteBlobUploadResponse {
+  blob: RemoteUploadedBlob
+}
+export interface RemoteUploadedBlob {
+  blobId: Identifier
+  name: string
+  mimeType: string
+  size: number
+  sha256: Sha256
+  expiresAt: Timestamp
+}
+export interface RespondToRemoteInteractionInput {
+  workerGeneration: number
+  status: 'allowed' | 'denied' | 'answered'
+  optionId?: Identifier
+  answer?: string
+}
 export interface RemoteSnapshotResponse {
   snapshot: RemoteSessionSnapshot
   tailCursor: string
@@ -1936,8 +2172,17 @@ export interface RemoteSessionSnapshot {
   sessionId: Identifier
   runtimeKind: RemoteRuntimeKind
   projectId: Identifier
+  /**
+   * @maxItems 100000
+   */
   items: RemoteSnapshotItem[]
+  /**
+   * @maxItems 1000
+   */
   pendingInteractions: RemoteInteractionRequest[]
+  /**
+   * @maxItems 10000
+   */
   turns: RemoteTurnStatus[]
   updatedAt: Timestamp
 }

@@ -7,6 +7,7 @@ export interface RemoteHostServerLimits {
   maxConnections: number
   maxConcurrentRequests: number
   maxConcurrentProjectRequests: number
+  maxConcurrentSessionRequests: number
   maxWebSocketConnections: number
   maxWebSocketBufferedBytes: number
   maxWebSocketMessagesPerWindow: number
@@ -28,6 +29,7 @@ export const DEFAULT_SERVER_LIMITS: Readonly<RemoteHostServerLimits> = Object.fr
   maxConnections: 64,
   maxConcurrentRequests: 32,
   maxConcurrentProjectRequests: 4,
+  maxConcurrentSessionRequests: 8,
   maxWebSocketConnections: 16,
   maxWebSocketBufferedBytes: 512 * 1024,
   maxWebSocketMessagesPerWindow: 120,

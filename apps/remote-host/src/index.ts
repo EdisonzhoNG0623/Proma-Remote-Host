@@ -1,5 +1,8 @@
 #!/usr/bin/env node
+import { resolve } from 'node:path'
 import { TokenStore } from './auth/token-store.js'
+import { BlobStore } from './attachments/blob-store.js'
+import { SessionEventHub, SnapshotRequiredError } from './events/event-hub.js'
 import { runDoctor } from './commands/doctor.js'
 import { runPairCommand } from './commands/pair.js'
 import { loadOrCreateHostRuntimeConfig } from './config/config-store.js'
@@ -16,6 +19,16 @@ import { createUnsafeSameUidPeerCredentials, unavailableProductionPeerCredential
 import { createRemoteHostHello } from './server/hello.js'
 import { startRemoteHostHttpServer } from './server/http-server.js'
 import { DEFAULT_SERVER_LIMITS } from './server/limits.js'
+import { SessionCoordinator } from './sessions/session-coordinator.js'
+import { SessionLockManager } from './sessions/session-lock.js'
+import { createSessionRouteHandler } from './sessions/session-routes.js'
+import { SessionStore } from './sessions/session-store.js'
+
+let runtimeFailureFence: ReturnType<typeof setInterval> | undefined
+function retainRuntimeFailureFence(message: string): void {
+  if (!runtimeFailureFence) runtimeFailureFence = setInterval(() => undefined, 60_000)
+  process.stderr.write(`${message}\n`)
+}
 
 function optionValue(args: string[], name: string): string | undefined {
   const index = args.indexOf(name)
@@ -33,6 +46,7 @@ async function serve(args: string[]): Promise<void> {
   const runtime = await loadOrCreateHostRuntimeConfig(paths, { deploymentMode: unsafeDevSameUid ? 'unsafe-dev-same-uid' : 'production' })
   const tokenStore = new TokenStore(paths)
   let projectWatcher: ProjectWatcher | undefined
+  let sessionCoordinator: SessionCoordinator | undefined
   let server: Awaited<ReturnType<typeof startRemoteHostHttpServer>>
   try {
     let handleAuthorizedRequest: Parameters<typeof startRemoteHostHttpServer>[0]['handleAuthorizedRequest']
@@ -44,15 +58,33 @@ async function serve(args: string[]): Promise<void> {
       const eventStream = new ProjectEventStream()
       projectWatcher = new ProjectWatcher(registry, pathGuard, (event) => eventStream.publish(event))
       for (const project of projects) await projectWatcher.watch(project.id)
-      handleAuthorizedRequest = createProjectRouteHandler({
+      const projectRoutes = createProjectRouteHandler({
         registry,
         files: new FileService(registry, pathGuard),
         git: new GitService(registry, defaultNativePathGuardHelperPath()),
         onProjectCreated: (projectId) => projectWatcher?.watch(projectId),
       })
+      const sessionStore = new SessionStore(paths.stateDirectory)
+      const blobStore = new BlobStore(paths.stateDirectory, sessionStore)
+      const sessionEvents = new SessionEventHub({ bootId: runtime.bootId, maximumReplayEvents: 2_048 })
+      sessionCoordinator = new SessionCoordinator({
+        store: sessionStore,
+        blobs: blobStore,
+        events: sessionEvents,
+        locks: new SessionLockManager(resolve(paths.stateDirectory, 'session-locks')),
+        adapters: [],
+        projectExists: async (projectId) => { try { registry.get(projectId); return true } catch { return false } },
+      })
+      await sessionCoordinator.initialize()
+      const sessionRoutes = createSessionRouteHandler({ coordinator: sessionCoordinator, blobs: blobStore })
+      handleAuthorizedRequest = async (request, responder) => await projectRoutes(request, responder) || await sessionRoutes(request, responder)
       onAuthorizedWebSocket = (connection, request) => {
-        if (request.pathname !== '/v1/projects/events') return connection.close(1008, 'unsupported_stream')
-        eventStream.add(connection)
+        if (request.pathname === '/v1/projects/events') { eventStream.add(connection); return }
+        const match = /^\/v1\/sessions\/([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/events$/.exec(request.pathname)
+        if (!match || !request.cursor) return connection.close(1008, 'snapshot_required')
+        void sessionCoordinator!.subscribe(request.principalId, match[1]!, request.cursor, (event) => connection.sendEvent(event)).then((stop) => connection.onClose(stop)).catch((error) => {
+          connection.close(1008, error instanceof SnapshotRequiredError ? 'snapshot_required' : 'unsupported_stream')
+        })
       }
     }
     server = await startRemoteHostHttpServer({
@@ -64,15 +96,34 @@ async function serve(args: string[]): Promise<void> {
       onAuthorizedWebSocket,
     })
   } catch (error) {
-    await projectWatcher?.close().catch(() => undefined)
+    const cleanup = await Promise.allSettled([
+      sessionCoordinator?.close() ?? Promise.resolve(),
+      projectWatcher?.close() ?? Promise.resolve(),
+    ])
+    const cleanupErrors = cleanup.filter((result): result is PromiseRejectedResult => result.status === 'rejected').map((result) => result.reason)
+    if (cleanupErrors.length > 0) {
+      retainRuntimeFailureFence('Remote Host retained the control process because runtime fencing failed during initialization')
+      throw new AggregateError([error, ...cleanupErrors], 'Remote Host initialization and runtime fencing both failed')
+    }
     throw error
   }
   process.stdout.write(`${JSON.stringify({ status: 'listening', host: server.host, port: server.port, deploymentMode: runtime.config.deploymentMode, productionReady: runtime.productionReady })}\n`)
-  await new Promise<void>((resolve) => {
+  await new Promise<void>((resolve, reject) => {
     const stop = () => {
       process.off('SIGINT', stop); process.off('SIGTERM', stop)
-      const watcherClosed = projectWatcher ? projectWatcher.close().catch(() => undefined) : Promise.resolve()
-      void watcherClosed.then(() => server.close()).finally(resolve)
+      sessionCoordinator?.beginShutdown()
+      void (async () => {
+        const serverResult = await Promise.allSettled([server.close()])
+        const cleanup = await Promise.allSettled([
+          sessionCoordinator?.close() ?? Promise.resolve(),
+          projectWatcher?.close() ?? Promise.resolve(),
+        ])
+        const cleanupErrors = [...serverResult, ...cleanup].filter((result): result is PromiseRejectedResult => result.status === 'rejected').map((result) => result.reason)
+        if (cleanupErrors.length > 0) {
+          retainRuntimeFailureFence('Remote Host retained the control process because runtime fencing failed during shutdown')
+          throw new AggregateError(cleanupErrors, 'Remote Host shutdown could not fence all runtimes')
+        }
+      })().then(resolve, reject)
     }
     process.on('SIGINT', stop)
     process.on('SIGTERM', stop)

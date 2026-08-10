@@ -54,6 +54,7 @@ describe('Remote Host HTTP server', () => {
       maxConnections: 64,
       maxConcurrentRequests: 32,
       maxConcurrentProjectRequests: 4,
+      maxConcurrentSessionRequests: 8,
       maxWebSocketConnections: 16,
       maxWebSocketBufferedBytes: 512 * 1024,
       maxToolOutputBytes: 2 * 1024 * 1024,
@@ -132,6 +133,28 @@ describe('Remote Host HTTP server', () => {
     const first = fetch(`http://127.0.0.1:${server.port}/v1/projects/prj_abcdefghijklmnop/tree`, { headers: { authorization: `Bearer prh_${'A'.repeat(43)}` } })
     await entered
     const busy = await fetch(`http://127.0.0.1:${server.port}/v1/projects/prj_abcdefghijklmnop/tree`, { method: 'POST', headers: { authorization: `Bearer prh_${'A'.repeat(43)}`, 'content-type': 'application/octet-stream' }, body: Buffer.alloc(32) })
+    expect(busy.status).toBe(503)
+    releaseResolve()
+    await first
+    await server.close()
+  })
+
+  test('applies a lower authenticated session/blob concurrency budget before buffering bodies', async () => {
+    let enteredResolve!: () => void
+    const entered = new Promise<void>((resolve) => { enteredResolve = resolve })
+    let releaseResolve!: () => void
+    const release = new Promise<void>((resolve) => { releaseResolve = resolve })
+    const server = await startRemoteHostHttpServer({
+      host: '127.0.0.1', port: 0,
+      tokenStore: { verify: async () => true },
+      getHello: () => { throw new Error('not reached') },
+      limits: { ...DEFAULT_SERVER_LIMITS, maxConcurrentSessionRequests: 1 },
+      handleAuthorizedRequest: async () => { enteredResolve(); await release; return false },
+    })
+    const authorization = { authorization: `Bearer prh_${'A'.repeat(43)}` }
+    const first = fetch(`http://127.0.0.1:${server.port}/v1/sessions`, { headers: authorization })
+    await entered
+    const busy = await fetch(`http://127.0.0.1:${server.port}/v1/blobs`, { method: 'POST', headers: { ...authorization, 'content-type': 'application/octet-stream' }, body: Buffer.alloc(32) })
     expect(busy.status).toBe(503)
     releaseResolve()
     await first

@@ -3,7 +3,7 @@ import type { BoundedAuthorizedRequest } from '../server/router.js'
 import { createProjectRouteHandler } from './project-routes.js'
 
 function request(method: string, pathname: string, body?: unknown): BoundedAuthorizedRequest {
-  return { method, pathname, contentType: body === undefined ? undefined : 'application/json', body: body === undefined ? Buffer.alloc(0) : Buffer.from(JSON.stringify(body)) }
+  return { method, pathname, principalId: 'authenticated', headers: {}, query: {}, contentType: body === undefined ? undefined : 'application/json', body: body === undefined ? Buffer.alloc(0) : Buffer.from(JSON.stringify(body)) }
 }
 
 describe('project HTTP routes', () => {

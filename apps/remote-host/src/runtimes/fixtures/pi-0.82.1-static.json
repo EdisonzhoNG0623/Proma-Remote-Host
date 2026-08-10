@@ -1,0 +1,27 @@
+{
+  "fixtureVersion": 1,
+  "runtime": "pi",
+  "evidenceKind": "exact-package-static-surface",
+  "modelCallPerformed": false,
+  "packages": {
+    "@earendil-works/pi-ai": "0.82.1",
+    "@earendil-works/pi-agent-core": "0.82.1",
+    "@earendil-works/pi-coding-agent": "0.82.1"
+  },
+  "patches": {
+    "pi-ai-sha256": "528b585d165962caeefa3d4af30c638b896f1f189c10ab6efed5e9d10279b5d3",
+    "pi-coding-agent-sha256": "45ca682e4a0444abed6e94bd83e1c1a198165e7482802a8c67aaa7ff45572b38"
+  },
+  "verifiedSurfaceMarkers": [
+    "abortRetry",
+    "abortCompaction",
+    "abortBash",
+    "message_end",
+    "tool_execution_start",
+    "tool_execution_end"
+  ],
+  "capabilityConstraints": {
+    "approvals": false,
+    "reason": "permission_broker_not_implemented"
+  }
+}

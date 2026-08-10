@@ -1,0 +1,35 @@
+{
+  "fixtureVersion": 1,
+  "runtime": "claude-code",
+  "evidenceKind": "exact-package-static-surface",
+  "modelCallPerformed": false,
+  "sdkVersion": "0.3.226",
+  "claudeCodeVersion": "2.1.226",
+  "linuxX64Binary": {
+    "sha256": "4e9bec1177ce9690e8bd988b710ac24105e70da428dd094c5adcbbe786a55555",
+    "size": 297831432
+  },
+  "verifiedExports": [
+    "deleteSession",
+    "forkSession",
+    "getSessionInfo",
+    "getSessionMessages",
+    "listSessions",
+    "query",
+    "renameSession",
+    "startup",
+    "tagSession"
+  ],
+  "verifiedControlSurface": [
+    "canUseTool",
+    "onUserDialog",
+    "supportedDialogKinds",
+    "interrupt",
+    "reinitialize",
+    "resume"
+  ],
+  "capabilityConstraints": {
+    "pendingInteractionAfterCliRestart": "stale_or_unknown",
+    "dialogsRequireDeclaredKinds": true
+  }
+}

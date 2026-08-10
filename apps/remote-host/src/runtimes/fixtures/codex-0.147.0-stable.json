@@ -1,0 +1,53 @@
+{
+  "fixtureVersion": 1,
+  "runtime": "codex",
+  "evidenceKind": "generated-stable-schema",
+  "modelCallPerformed": false,
+  "packageVersion": "0.147.0",
+  "cliVersion": "codex-cli 0.147.0",
+  "generator": {
+    "experimentalFlag": false,
+    "jsonSchemaBundleDigest": "348ff4d3737a75aee315587e80d080e320b3b9447211d4e57205b2cd334c4ae4",
+    "typescriptBundleDigest": "37614608a517eeccef3b1f559667a5e03c301643d8fa5b9991ea7de80517d8fd"
+  },
+  "clientMethods": [
+    "initialize",
+    "thread/start",
+    "thread/resume",
+    "thread/read",
+    "turn/start",
+    "turn/interrupt"
+  ],
+  "serverRequests": [
+    "item/commandExecution/requestApproval",
+    "item/fileChange/requestApproval",
+    "item/tool/requestUserInput",
+    "item/permissions/requestApproval",
+    "mcpServer/elicitation/request"
+  ],
+  "serverNotifications": [
+    "error",
+    "thread/started",
+    "thread/status/changed",
+    "thread/tokenUsage/updated",
+    "turn/started",
+    "turn/completed",
+    "turn/diff/updated",
+    "turn/plan/updated",
+    "item/started",
+    "item/completed",
+    "item/agentMessage/delta",
+    "item/reasoning/summaryTextDelta",
+    "item/reasoning/textDelta",
+    "item/commandExecution/outputDelta",
+    "item/fileChange/outputDelta",
+    "serverRequest/resolved"
+  ],
+  "capabilityConstraints": {
+    "transport": "stdio-json-rpc",
+    "experimentalApi": false,
+    "questions": true,
+    "websocketFallback": false,
+    "execFallback": false
+  }
+}

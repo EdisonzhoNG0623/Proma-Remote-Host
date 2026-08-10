@@ -12,7 +12,7 @@
     },
     "apps/remote-host": {
       "name": "@proma/remote-host",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@proma/remote-host-protocol": "workspace:*",
       },
